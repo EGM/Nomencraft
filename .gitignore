@@ -7,3 +7,5 @@ logs/
 docs-md/
 # Tools I don't have time for right now.
 .scripts/
+filesIn/*.*
+filesOut/*.*
