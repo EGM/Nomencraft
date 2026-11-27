@@ -154,3 +154,54 @@ Deno.test("GenerateNames: falls back to Unknown when no pattern matches", async 
 	assertEquals(named[0].typeWord, "Unknown");
 	assertEquals(named[0].reason.includes("Unknown"), true);
 });
+
+Deno.test("GenerateNames: weekend pattern only applies on Sat/Sun", async () => {
+	// @ts-ignore – intentional override for testing
+	GenerateNames.prototype.loadPatterns = async function () {
+		await Promise.resolve();
+		return [
+			{
+				name: "Daily",
+				code: "D",
+				type_word: "Daily",
+				triggers: [{ parameter: "pH", sites: ["SITE-1"] }],
+				weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+				date_format: "day_of_week",
+			},
+			{
+				name: "Weekend",
+				code: "S",
+				type_word: "Daily",
+				triggers: [{ parameter: "pH", sites: ["SITE-1"] }],
+				weekdays: ["Sat", "Sun"],
+				date_format: "day_of_week",
+			},
+		];
+	};
+
+	const cases: Array<[string, string]> = [
+		["12/27/2025 09:25", "S"],
+		["12/28/2025 09:25", "S"],
+		["12/31/2025 09:25", "D"],
+		["01/01/2026 09:25", "D"],
+	];
+
+	for (const [sampleDate, expected] of cases) {
+		const component = new GenerateNames();
+		const input = new Map<string, unknown>([
+			["parsedData", makeParsedData({ sample_date: sampleDate })],
+			["patternPath", "fake/path.yaml"],
+			["filePairs", makeFilePair()],
+		]);
+
+		const result = await component.process(input);
+		assert(result.success);
+
+		const named = result.value.get("namedFiles") as NamedFile[];
+		assertEquals(named[0].typeCode, expected);
+		assert(
+			named[0].newExcelName.includes(`(${expected})`),
+			`${sampleDate} -> ${named[0].newExcelName}`,
+		);
+	}
+});

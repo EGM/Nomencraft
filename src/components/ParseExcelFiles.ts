@@ -51,16 +51,32 @@ export class ParseExcelFiles extends BaseComponent {
 			}
 
 			const parsedResults: ParsedData[] = [];
+			const keptPairs: FilePair[] = [];
 
 			for (const pair of filePairs as FilePair[]) {
 				// Construct full path here (correct place)
 				const excelPath = join(inputDir, pair.excelName);
 
 				const parsed = await this.parseFile(excelPath);
-				if (parsed) parsedResults.push(parsed);
+				if (parsed) {
+					parsedResults.push(parsed);
+					keptPairs.push(pair);
+				} else {
+					this.emitWarning(
+						`Dropping file pair for ${pair.excelName} (unparseable sheet)`,
+					);
+				}
 			}
 
+			this.emitDebug(
+				`Parsed ${parsedResults.length} of ${
+					(filePairs as FilePair[]).length
+				} file pairs`,
+			);
+
 			input.set("parsedData", parsedResults);
+			// Keep filePairs 1:1 with parsedData, otherwise GenerateNames aborts.
+			input.set("filePairs", keptPairs);
 
 			this.finished();
 			return { success: true, value: input };
@@ -83,19 +99,22 @@ export class ParseExcelFiles extends BaseComponent {
 			const rows = await importSheet(arrayBuffer, "xlsx" as ImportTypes);
 
 			if (rows.length === 0) {
-				this.failed("Sheet is empty");
+				this.emitWarning(`Skipping ${filePath}: sheet is empty`);
+				return null;
 			}
 
 			const parsed = this.parseSheet(rows);
 			if (!parsed) {
-				this.failed(
-					"Failed to parse sheet structure (missing headers)",
+				this.emitWarning(
+					`Skipping ${filePath}: unrecognized sheet layout`,
 				);
+				return null;
 			}
 
 			const validationError = this.validate(parsed);
 			if (validationError) {
-				this.failed(validationError);
+				this.emitWarning(`Skipping ${filePath}: ${validationError}`);
+				return null;
 			}
 
 			this.emitDebug(
@@ -107,7 +126,9 @@ export class ParseExcelFiles extends BaseComponent {
 
 			return parsed;
 		} catch (err) {
-			this.failed(err);
+			const msg = err instanceof Error ? err.message : String(err);
+			this.emitWarning(`Skipping ${filePath}: ${msg}`);
+			return null;
 		}
 	}
 

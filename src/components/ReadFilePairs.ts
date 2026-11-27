@@ -129,21 +129,21 @@ export class ReadFilePairs extends BaseComponent
 	 */
 	private extractJobId(filename: string): string | null {
 		const excelMatch = filename.match(
-			/^(\d{3}-\d{4,5}-\d)_FLPivot\.xlsx$/i,
+			/^(\d{3}-\d{4,6}-\d)_FLPivot\.xlsx$/i,
 		);
 
 		return excelMatch ? excelMatch[1] : null;
 	}
 	private extractJobIdPdf(filename: string): string {
 		const pdfMatch = filename.match(
-			/^J(\d{4,5}-\d) UDS Level 2 Report Final Report\.pdf$/i,
+			/^J(\d{4,6}-\d) UDS Level 2 Report Final Report\.pdf$/i,
 		);
 
 		return pdfMatch ? pdfMatch[1] : filename;
 	}
 	private partialId(jobId: string): string {
 		const idMatch = jobId.match(
-			/^\d{3}-(\d{4,5}-\d)$/i,
+			/^\d{3}-(\d{4,6}-\d)$/i,
 		);
 
 		return idMatch ? idMatch[1] : jobId;

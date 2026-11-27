@@ -20,6 +20,8 @@ interface PatternConfig {
 	type_word: string;
 	triggers: Array<{ parameter: string; sites: string[] }>;
 	date_format: "day_of_week" | "fixed" | "quarter";
+	/** Days this pattern applies to, e.g. ["Sat", "Sun"]. Omitted means any day. */
+	weekdays?: string[];
 }
 
 /**
@@ -166,7 +168,11 @@ export class GenerateNames extends BaseComponent {
 	): PatternConfig | null {
 		this.emitDebug(`Matching pattern for job ${job.job_id}`);
 
+		const day = this.weekday(job.sample_date);
+
 		for (const pattern of patterns) {
+			if (!this.appliesOn(pattern, day)) continue;
+
 			for (const trigger of pattern.triggers) {
 				const hasMatch = job.samples.some((sample) => {
 					//if (!trigger.sites.includes(sample.site)) return false;
@@ -190,6 +196,24 @@ export class GenerateNames extends BaseComponent {
 		return null;
 	}
 
+	/**
+	 * @description Short weekday name ("Sat") for a sample date.
+	 */
+	private weekday(date: string): string {
+		return new Date(date).toLocaleDateString("en-US", { weekday: "short" });
+	}
+
+	/**
+	 * @description A pattern with `weekdays` only applies on those days, which lets
+	 * weekday and weekend reports share triggers without one shadowing the other.
+	 */
+	private appliesOn(pattern: PatternConfig, day: string): boolean {
+		if (!pattern.weekdays || pattern.weekdays.length === 0) return true;
+		return pattern.weekdays.some((weekday) =>
+			weekday.toLowerCase().startsWith(day.toLowerCase())
+		);
+	}
+
 	private generateNames(
 		job: ParsedData,
 		pattern: PatternConfig,
@@ -199,9 +223,7 @@ export class GenerateNames extends BaseComponent {
 
 		const dateObj = new Date(job.sample_date);
 		const dateStr = dateObj.toISOString().split("T")[0];
-		const dayOfWeek = dateObj.toLocaleDateString("en-US", {
-			weekday: "short",
-		});
+		const dayOfWeek = this.weekday(job.sample_date);
 
 		let typeWord = pattern.type_word;
 		if (pattern.date_format === "quarter") {

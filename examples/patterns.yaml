@@ -1,6 +1,15 @@
 # patterns.yaml
 # Defines the rules for identifying sample types and generating filenames.
 
+- name: "Weekend"
+  code: "S"
+  type_word: "Daily"
+  triggers:
+    - parameter: "Total Suspended Solids"
+      sites: ["EFA-2"]
+  weekdays: ["Sat", "Sun"]
+  date_format: "day_of_week"
+
 - name: "Daily"
   code: "D"
   type_word: "Daily"
@@ -11,14 +20,7 @@
       sites: ["EFA-2"]
     - parameter: "Carbonaceous Biochemical Oxygen Demand"
       sites: ["EFA-2"]
-  date_format: "day_of_week"
-
-- name: "Weekend"
-  code: "S"
-  type_word: "Daily"
-  triggers:
-    - parameter: "Total Suspended Solids"
-      sites: ["EFA-2"]
+  weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri"]
   date_format: "day_of_week"
 
 - name: "Weekly"

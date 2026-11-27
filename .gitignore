@@ -1,6 +1,7 @@
 # Ignore files and directories related to research and logs
 .research
 *.lnk
+log/
 logs/
 *.log
 # Ignore generated markdown documentation, for now.

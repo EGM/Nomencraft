@@ -1,5 +1,5 @@
 // src/components/ActuateFiles.ts
-import { join } from "@std/path";
+import { basename, join } from "@std/path";
 import { BaseComponent } from "../core/BaseComponent.ts";
 import type { PipelineComponent } from "../core/PipelineComponent.ts";
 import type {
@@ -75,8 +75,58 @@ export class ActuateFiles extends BaseComponent
 				};
 			});
 
+			const files = filesWithPaths as Array<
+				{
+					excelSource: string;
+					excelDest: string;
+					pdfSource?: string;
+					pdfDest?: string;
+				}
+			>;
+
+			// A destination name may only be claimed once, or the operation
+			// would silently overwrite an earlier file.
+			const claimed = new Map<string, string>();
+			const collisions: string[] = [];
+			for (const f of files) {
+				const ops: Array<[string, string]> = [[f.excelSource, f.excelDest]];
+				if (f.pdfSource && f.pdfDest) {
+					ops.push([f.pdfSource, f.pdfDest]);
+				}
+				for (const [src, dest] of ops) {
+					const key = dest.toLowerCase();
+					const previous = claimed.get(key);
+					if (previous) {
+						collisions.push(
+							`${basename(dest)} <- ${basename(previous)} and ${
+								basename(src)
+							}`,
+						);
+					} else {
+						claimed.set(key, src);
+					}
+				}
+			}
+			if (collisions.length > 0) {
+				this.failed(
+					`Destination name collisions (${collisions.length}): ${
+						collisions.slice(0, 5).join("; ")
+					}`,
+				);
+			}
+
 			// Dry-run mode: do not touch filesystem
 			if (this.mode === "dry-run") {
+				for (const f of files) {
+					this.emitDebug(
+						`DRY-RUN ${basename(f.excelSource)} -> ${basename(f.excelDest)}`,
+					);
+					if (f.pdfSource && f.pdfDest) {
+						this.emitDebug(
+							`DRY-RUN ${basename(f.pdfSource)} -> ${basename(f.pdfDest)}`,
+						);
+					}
+				}
 				this.emitDebug(
 					`Dry-run mode: ${filesWithPaths.length} file operations simulated`,
 				);

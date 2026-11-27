@@ -140,10 +140,15 @@ Deno.test("ParseExcelFiles: fails when filePairs missing", async () => {
 	assert(result.error.includes("Missing required field: filePairs"));
 });
 
-Deno.test("ParseExcelFiles: fails when sheet is empty", async () => {
+Deno.test("ParseExcelFiles: skips an empty sheet with a warning", async () => {
 	__MOCK_ROWS__ = [];
 
 	const component = new ParseExcelFiles();
+	const warnings: unknown[] = [];
+	component.addEventListener("warning", (e) => {
+		warnings.push((e as CustomEvent).detail);
+	});
+
 	const input = new Map<string, unknown>([
 		["inputDir", "/fake"],
 		["filePairs", [{ jobId: "762-8118-1", excelName: "path.xlsx" }]],
@@ -151,16 +156,23 @@ Deno.test("ParseExcelFiles: fails when sheet is empty", async () => {
 
 	const result = await component.process(input);
 
-	assert(!result.success);
-	assert(result.error.includes("Sheet is empty"));
+	assert(result.success);
+	assertEquals((result.value.get("parsedData") as unknown[]).length, 0);
+	assertEquals((result.value.get("filePairs") as unknown[]).length, 0);
+	assert(warnings.length > 0);
 });
 
-Deno.test("ParseExcelFiles: fails when missing Sample ID row", async () => {
+Deno.test("ParseExcelFiles: skips a sheet without a Sample ID row", async () => {
 	__MOCK_ROWS__ = [
 		{ "__EMPTY": "Not Sample ID" },
 	];
 
 	const component = new ParseExcelFiles();
+	const warnings: unknown[] = [];
+	component.addEventListener("warning", (e) => {
+		warnings.push((e as CustomEvent).detail);
+	});
+
 	const input = new Map<string, unknown>([
 		["inputDir", "/fake"],
 		["filePairs", [{ jobId: "762-8118-1", excelName: "path.xlsx" }]],
@@ -168,16 +180,25 @@ Deno.test("ParseExcelFiles: fails when missing Sample ID row", async () => {
 
 	const result = await component.process(input);
 
-	assert(!result.success);
-	assert(result.error.includes("Failed to parse sheet structure"));
+	assert(result.success);
+	assertEquals((result.value.get("parsedData") as unknown[]).length, 0);
+	assertEquals((result.value.get("filePairs") as unknown[]).length, 0);
+	assert(
+		warnings.some((w) => String(w).includes("unrecognized sheet layout")),
+	);
 });
 
-Deno.test("ParseExcelFiles: fails validation when sample has no measurements", async () => {
+Deno.test("ParseExcelFiles: skips a sample without measurements", async () => {
 	__MOCK_ROWS__ = makeRows({
 		parameters: [],
 	});
 
 	const component = new ParseExcelFiles();
+	const warnings: unknown[] = [];
+	component.addEventListener("warning", (e) => {
+		warnings.push((e as CustomEvent).detail);
+	});
+
 	const input = new Map<string, unknown>([
 		["inputDir", "/fake"],
 		["filePairs", [{ jobId: "762-8118-1", excelName: "path.xlsx" }]],
@@ -185,6 +206,8 @@ Deno.test("ParseExcelFiles: fails validation when sample has no measurements", a
 
 	const result = await component.process(input);
 
-	assert(!result.success);
-	assert(result.error.includes("Ragnarok Failure"));
+	assert(result.success);
+	assertEquals((result.value.get("parsedData") as unknown[]).length, 0);
+	assertEquals((result.value.get("filePairs") as unknown[]).length, 0);
+	assert(warnings.some((w) => String(w).includes("Ragnarok Failure")));
 });
