@@ -4,6 +4,7 @@ import { join } from "@std/path";
 import { BaseServiceWithFailProtection } from "../core/BaseServiceWithFailProtection.ts";
 import type { InputMap, OutputMap, Result } from "../core/types.ts";
 import { configDir } from "../utils/configDir.ts";
+import { movePath } from "../utils/movePath.ts";
 
 export interface ActuationFile {
 	excelSource: string;
@@ -168,14 +169,15 @@ export class FileService extends BaseServiceWithFailProtection {
 	}
 
 	/**
-	 * @description Performs a single move operation (Excel + optional PDF).
+	 * @description Performs a single move operation (Excel + optional PDF),
+	 * falling back to copy-then-delete when the destination is on another drive.
 	 */
 	private async moveFile(file: ActuationFile): Promise<ActionResult> {
 		try {
-			await Deno.rename(file.excelSource, file.excelDest);
+			await movePath(file.excelSource, file.excelDest);
 
 			if (file.pdfSource && file.pdfDest) {
-				await Deno.rename(file.pdfSource, file.pdfDest);
+				await movePath(file.pdfSource, file.pdfDest);
 			}
 
 			return { success: true, file };

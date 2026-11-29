@@ -7,6 +7,8 @@
         // TODO Tree
         "sebastiansafari.todo-sidebar-md",
         // TSDoc Annotation Generator
-        "swust-weblab-lmh.annotation"
+        "swust-weblab-lmh.annotation",
+        // YAML (validates pattern files against schemas/patterns.schema.json)
+        "redhat.vscode-yaml"
     ]
 }

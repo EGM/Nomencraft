@@ -6,4 +6,8 @@ Shorter ideas that don't require pages of documentation, notes, rituals, and/or 
 
 ## Complete
 
+## Someday
+
+- [ ] Pattern DSL v2: named sections, required/optional tags, an expression-based `when`. Design scratchpad lives in the Futurenomicon chapter "The Pattern DSL".
+
 ## Hidden

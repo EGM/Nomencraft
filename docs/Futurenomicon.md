@@ -723,3 +723,121 @@ string-only variables, and silent failure on missing variables.
     - Fresh handles UI and API routing.
     - No state stored server-side.
     - Undo files and logs returned as JSON or downloadable blobs.
+
+---
+
+## 🜁 Chapter: The Pattern DSL (Why Tags Should Be Optional)
+
+*Opened November 29, 2026. Status: boxed, labelled, and left near the door.*
+
+### Where we are
+
+A runtime pattern is six keys, written by hand, in an ordered YAML list. The schema
+(`schemas/patterns.schema.json`) now keeps VS Code honest about spelling, types and
+obvious nonsense. That is the whole safety net, and it is a good one — but it only
+checks that a pattern is *well formed*, not that it can *express* what Future‑Me
+wants to express.
+
+### Where the current shape hurts
+
+1. **Order is the only precedence.** `findMatchedPattern` walks the list and stops at
+   the first hit. That is why `Weekend` has to sit above `Daily`, where it is easy to
+   bump out of place and silently break Saturday. Nothing in the file says "I am the
+   specific one"; the reader has to infer it from taste.
+
+2. **Everything is mandatory.** A trigger is `parameter` + `sites`, both required, both
+   significant. There is no way to say "recognise this report by its solids test, and
+   *if* a pH reading happens to be there, use that too". Either a value decides the
+   match or it does not exist.
+
+3. **No negation.** You cannot say "weekly, except when nitrate is present". The only
+   workaround is to put a narrower pattern first and rely on ordering, which brings us
+   back to point 1.
+
+4. **Sections do not exist.** The Ditch #3/#4/#5 list is repeated per trigger. The seven
+   `MWC-*` sites are repeated three times. They are the same idea wearing three hats,
+   and nothing in the file says so.
+
+5. **Names live in the engine.** `EF WWTP1`, `Lab EF`, `J{job}` are string literals in
+   `GenerateNames`. Adding WWTP2 means editing TypeScript, even though the Futurenomicon
+   has been promising `{{@location}}` templates for a while now.
+
+### Direction: `version: 2`
+
+Keep v1 working exactly as it does (the loader sniffs `Array.isArray`), and let a new
+file opt in with a version envelope:
+
+```yaml
+version: 2
+
+sections:                       # named, reusable tag groups
+  ditches:   { site: [Ditch #3, Ditch #4, Ditch #5] }
+  mwc:       { site: [MWC-3, MWC-5, MWC-7, MWC-9, MWC-14, MWC-15, MWC-16] }
+  weekend:   { weekday: [Sat, Sun] }
+  solids:    { parameter: [Total Suspended Solids, Total Volatile Suspended Solids] }
+
+rules:
+  - name: Weekend
+    code: S
+    require:                    # must hold, or the rule does not apply
+      - weekday: [Sat, Sun]
+      - parameter: Total Suspended Solids
+      - site: EFA-2
+
+  - name: ScrewpressSolids
+    code: PS
+    type_word: Screwpress % Solids
+    require:
+      - parameter: Total Solids
+      - site: Screwpress
+    optional:                   # may be present; absence is not a failure
+      - section: ditches
+    forbid:                     # presence disqualifies the rule
+      - parameter: Nitrate as N
+    name:
+      excel: "{{date}} ({{code}}) {{report}} {{lab}} {{plant}}.xlsx"
+      pdf:   "{{date}} Lab {{lab}} {{date:weekday}} J{{job}}.pdf"
+```
+
+`require` / `optional` / `forbid` is the important part: today every tag is
+implicitly required and nothing may be negated. Splitting a rule's tags into three
+buckets means a pattern can *describe* its report instead of merely testing for it,
+and a coverage report can honestly say "matched on required tags only".
+
+### Design rules (non-negotiable, or it becomes a scripting language)
+
+- **Declarative only.** No expressions, loops or user functions. Predicates are drawn
+  from a closed vocabulary: `parameter`, `site`, `weekday`, `date`, `lab`, `section`.
+- **Unknown keys are errors**, in the schema *and* at load time. Half the value of a
+  DSL is refusing to guess what you meant.
+- **Order stays meaningful, but is stated.** Either keep first-match-wins and add an
+  explicit `after:`/`priority:` hint, or make ordering purely cosmetic and require
+  rules to be disjoint. Do not have both.
+- **Reachability is checkable.** A rule that no sample can ever select (because an
+  earlier rule swallowed its triggers) should be reported, not discovered in April.
+- **No silent fallbacks.** If a rule matches and a required template variable is
+  missing, fail loudly. `Unknown (X)` rows are a debugging aid, not a feature.
+
+### Prerequisites before any of this
+
+1. Lift the matcher out of `GenerateNames` into one pure module
+   (`src/core/patternEngine.ts`): `appliesOn`, `weekday`, `findMatchedPattern`,
+   `generateNames`. CLI, tests and any future server must share one implementation, or
+   the schema will document a language the engine does not speak.
+2. Give the schema a `oneOf` on the `version` envelope (v1 array vs v2 document) so
+   both stay valid in the editor while v2 is being built.
+3. Add `nomencraft pattern lint` next to `validate`: report shadowed rules, unmatchable
+   rules, duplicate `name`s across files, and trigger combinations no example file uses.
+
+### Open questions for Future‑Me
+
+- Does `weekday` collapse into a general `date:` predicate (`date: { weekday: [...], month: [...], range: ... }`),
+  or stay its own thing because quarter boundaries are already awkward?
+- Do `code` and `type_word` survive templating, or does `name:` absorb them entirely?
+- Should sections be file-local, or shared through the `%APPDATA%\Nomencraft` config?
+- Is `optional` ever *useful* outside of reporting, or is it decoration? (Be honest.)
+- Does the per-facility split happen via `lab`/`plant` variables, or via separate
+  pattern files selected by prefix (`-p wwtp2_*`)?
+
+No rush. A bad DSL is worse than YAML with six keys.
+

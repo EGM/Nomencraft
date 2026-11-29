@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schemas/patterns.schema.json
 # patterns.yaml
 # Defines the rules for identifying sample types and generating filenames.
 
@@ -91,4 +92,20 @@
       sites: ["RWS-A"]
     - parameter: "Benzene"
       sites: ["RWS-A"]
+  date_format: "fixed"
+
+- name: "ScrewpressQuarterly"
+  code: "PQ"
+  type_word: "Q1 Screwpress"
+  triggers:
+    - parameter: "Arsenic"
+      sites: ["Screwpress"]
+  date_format: "quarter"
+  
+- name: "ScrewpressSolids"
+  code: "PS"
+  type_word: "Screwpress % Solids"
+  triggers:
+    - parameter: "Total Solids"
+      sites: ["Screwpress"]
   date_format: "fixed"

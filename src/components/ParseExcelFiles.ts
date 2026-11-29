@@ -1,6 +1,6 @@
 // src/components/ParseExcelFiles.ts
 import { join } from "@std/path";
-import { importSheet, ImportTypes } from "../utils/sheet.ts";
+import { Grid, importGrid } from "../utils/sheet.ts";
 import { BaseComponent } from "../core/BaseComponent.ts";
 import type {
 	FilePair,
@@ -10,6 +10,25 @@ import type {
 	Result,
 	Sample,
 } from "../core/types.ts";
+
+/** Header labels that may precede the required ones without invalidating a sheet. */
+const COLLECTION_DATE_LABELS = new Set([
+	"sample collection date",
+	"sample collection data",
+]);
+
+type HeaderInfo = {
+	/** Row index of the "Sample ID" row, which opens the header block. */
+	headerRowIdx: number;
+	/** Column holding the header labels. */
+	labelCol: number;
+	/** Row index of the "Parameter" row, which opens the parameter block. */
+	paramRowIdx: number;
+	/** Columns holding sample values, read from the "Sample ID" row. */
+	sampleCols: number[];
+	/** Column holding the units, read from the "Parameter" row. */
+	unitCol: number;
+};
 
 /**
  * @name ParseExcelFiles
@@ -57,7 +76,7 @@ export class ParseExcelFiles extends BaseComponent {
 				// Construct full path here (correct place)
 				const excelPath = join(inputDir, pair.excelName);
 
-				const parsed = await this.parseFile(excelPath);
+				const parsed = await this.parseFile(excelPath, pair.jobId);
 				if (parsed) {
 					parsedResults.push(parsed);
 					keptPairs.push(pair);
@@ -86,7 +105,10 @@ export class ParseExcelFiles extends BaseComponent {
 		}
 	}
 
-	private async parseFile(filePath: string): Promise<ParsedData | null> {
+	private async parseFile(
+		filePath: string,
+		fallbackJobId: string,
+	): Promise<ParsedData | null> {
 		this.emitDebug(`Parsing Excel file: ${filePath}`);
 
 		try {
@@ -96,14 +118,14 @@ export class ParseExcelFiles extends BaseComponent {
 				fileBuffer.byteOffset + fileBuffer.byteLength,
 			);
 
-			const rows = await importSheet(arrayBuffer, "xlsx" as ImportTypes);
+			const rows = importGrid(arrayBuffer);
 
 			if (rows.length === 0) {
 				this.emitWarning(`Skipping ${filePath}: sheet is empty`);
 				return null;
 			}
 
-			const parsed = this.parseSheet(rows);
+			const parsed = this.parseSheet(rows, fallbackJobId);
 			if (!parsed) {
 				this.emitWarning(
 					`Skipping ${filePath}: unrecognized sheet layout`,
@@ -132,95 +154,169 @@ export class ParseExcelFiles extends BaseComponent {
 		}
 	}
 
-	private getVal(row: Record<string, unknown>, colIndex: number): string {
-		const letterKey = String.fromCharCode(65 + colIndex);
-		if (row[letterKey] !== undefined) {
-			return row[letterKey]?.toString() || "";
-		}
-
-		const key = colIndex === 0 ? "__EMPTY" : `__EMPTY_${colIndex}`;
-		return row[key]?.toString() || "";
+	private normalize(value: string): string {
+		return value.replace(/\s+/g, " ").trim().toLowerCase();
 	}
 
-	private parseSheet(
-		rows: Record<string, unknown>[],
-	): ParsedData | null {
-		const sampleIdRowIdx = rows.findIndex((r) =>
-			this.getVal(r, 0).toLowerCase() === "sample id"
-		);
+	private cell(row: string[] | undefined, col: number): string {
+		return row?.[col]?.trim() ?? "";
+	}
 
-		if (sampleIdRowIdx === -1) {
-			this.emitWarning("Could not find 'Sample ID' row");
-			return null;
-		}
+	/**
+	 * @description Finds the header block: it begins with "Sample ID" on the
+	 * first or second row and ends where the "Parameter" block begins.
+	 * @intent Lab templates differ in where they start, which optional rows
+	 * they carry, and whether the used range starts on the header row.
+	 */
+	private findHeader(rows: Grid): HeaderInfo | null {
+		for (const startIdx of [0, 1]) {
+			const row = rows[startIdx];
+			if (!row) continue;
 
-		const sampleIdRow = rows[sampleIdRowIdx];
+			const labelCol = row.findIndex((cell) =>
+				this.normalize(cell) === "sample id"
+			);
+			if (labelCol === -1) continue;
 
-		let maxCol = 0;
-		for (const key of Object.keys(sampleIdRow)) {
-			const match = key.match(/__EMPTY_(\d+)/);
-			if (match) {
-				const colNum = parseInt(match[1]);
-				if (colNum > maxCol) maxCol = colNum;
+			const paramRowIdx = rows.findIndex((r, i) =>
+				i > startIdx && this.normalize(this.cell(r, 0)) === "parameter"
+			);
+			if (paramRowIdx === -1) {
+				this.emitWarning("Could not find the 'Parameter' row");
+				return null;
 			}
-		}
 
-		const numSamples = maxCol >= 2 ? maxCol - 1 : 0;
-		if (numSamples <= 0) {
-			this.emitWarning(`No sample columns found (maxCol: ${maxCol})`);
-			return null;
-		}
-
-		this.emitDebug(
-			`Found ${numSamples} sample columns (indices 2 to ${maxCol})`,
-		);
-
-		const findRow = (label: string) =>
-			rows.findIndex((r) =>
-				this.getVal(r, 0).toLowerCase() === label.toLowerCase()
+			const sampledByRow = this.findHeaderRow(
+				rows,
+				startIdx,
+				paramRowIdx,
+				labelCol,
+				new Set(["sampled by"]),
+			);
+			const dateRow = this.findHeaderRow(
+				rows,
+				startIdx,
+				paramRowIdx,
+				labelCol,
+				COLLECTION_DATE_LABELS,
 			);
 
-		const sampledByRow = rows[findRow("sampled by")] || {};
-		const dateRow = rows[findRow("sample collection date")] || {};
-		const jobRow = rows[findRow("laboratory order number")] || {};
+			const missing: string[] = [];
+			if (sampledByRow.length === 0) missing.push("Sampled By");
+			if (dateRow.length === 0) missing.push("Sample Collection Date");
+			if (missing.length > 0) {
+				this.emitWarning(
+					`Header is missing required row(s): ${missing.join(", ")}`,
+				);
+				return null;
+			}
 
-		const samples: Sample[] = [];
-		for (let i = 0; i < numSamples; i++) {
-			const colIndex = i + 2;
+			const sampleCols: number[] = [];
+			for (let c = labelCol + 1; c < row.length; c++) {
+				if (this.cell(row, c) !== "") sampleCols.push(c);
+			}
+			if (sampleCols.length === 0) {
+				this.emitWarning(
+					"No sample columns found in the 'Sample ID' row",
+				);
+				return null;
+			}
 
-			samples.push({
-				id: this.getVal(jobRow, colIndex),
-				site: this.getVal(sampleIdRow, colIndex),
-				date: this.getVal(dateRow, colIndex),
-				sampledBy: this.getVal(sampledByRow, colIndex),
-				measurements: [],
-			});
+			return {
+				headerRowIdx: startIdx,
+				labelCol,
+				paramRowIdx,
+				sampleCols,
+				unitCol: this.findUnitCol(rows[paramRowIdx], labelCol),
+			};
 		}
 
-		const paramStartIdx = rows.findIndex((r) =>
-			this.getVal(r, 0).toLowerCase() === "parameter" &&
-			this.getVal(r, 1).toLowerCase() === "reporting units"
+		this.emitWarning("Could not find 'Sample ID' row");
+		return null;
+	}
+
+	private findHeaderRow(
+		rows: Grid,
+		from: number,
+		to: number,
+		labelCol: number,
+		labels: Set<string>,
+	): string[] {
+		for (let i = from; i < to; i++) {
+			if (labels.has(this.normalize(this.cell(rows[i], labelCol)))) {
+				return rows[i];
+			}
+		}
+		return [];
+	}
+
+	/** @description Units sit beside "Parameter", or in the label column itself. */
+	private findUnitCol(paramRow: string[], labelCol: number): number {
+		if (/reporting|units?/i.test(this.cell(paramRow, labelCol))) {
+			return labelCol;
+		}
+
+		const idx = paramRow.findIndex((cell) =>
+			/reporting|units?/i.test(cell)
+		);
+		return idx === -1 ? labelCol + 1 : idx;
+	}
+
+	private parseSheet(rows: Grid, fallbackJobId: string): ParsedData | null {
+		const header = this.findHeader(rows);
+		if (!header) return null;
+
+		const { headerRowIdx, labelCol, paramRowIdx, sampleCols, unitCol } =
+			header;
+
+		const sampledByRow = this.findHeaderRow(
+			rows,
+			headerRowIdx,
+			paramRowIdx,
+			labelCol,
+			new Set(["sampled by"]),
+		);
+		const dateRow = this.findHeaderRow(
+			rows,
+			headerRowIdx,
+			paramRowIdx,
+			labelCol,
+			COLLECTION_DATE_LABELS,
+		);
+		const jobRow = this.findHeaderRow(
+			rows,
+			headerRowIdx,
+			paramRowIdx,
+			labelCol,
+			new Set(["laboratory order number"]),
 		);
 
-		if (paramStartIdx === -1) {
-			this.emitWarning("Could not find 'Parameter, Reporting Units' row");
-			return null;
-		}
+		const sampleIdRow = rows[headerRowIdx];
 
-		for (let i = paramStartIdx + 1; i < rows.length; i++) {
+		// Soil sheets carry no order-number row, so the file name's job id stands in.
+		const samples: Sample[] = sampleCols.map((col) => ({
+			id: this.cell(jobRow, col) || fallbackJobId,
+			site: this.cell(sampleIdRow, col),
+			date: this.cell(dateRow, col),
+			sampledBy: this.cell(sampledByRow, col),
+			measurements: [],
+		}));
+
+		this.emitDebug(
+			`Found ${samples.length} sample columns (${sampleCols.join(", ")})`,
+		);
+
+		for (let i = paramRowIdx + 1; i < rows.length; i++) {
 			const row = rows[i];
-			const firstCell = this.getVal(row, 0).toLowerCase();
+			const paramName = this.cell(row, 0);
 
-			if (firstCell.startsWith("notes:")) break;
-			if (!firstCell) continue;
-			if (firstCell.includes("wet chemistry")) continue;
+			if (!paramName) continue;
+			if (this.normalize(paramName).startsWith("notes:")) break;
 
-			const paramName = this.getVal(row, 0);
-			const unit = this.getVal(row, 1);
+			const unit = this.cell(row, unitCol);
 
 			for (let s = 0; s < samples.length; s++) {
-				const colIndex = s + 2;
-				const raw = this.getVal(row, colIndex);
+				const raw = this.cell(row, sampleCols[s]);
 
 				if (raw !== "") {
 					samples[s].measurements.push({
@@ -235,10 +331,9 @@ export class ParseExcelFiles extends BaseComponent {
 		}
 
 		const firstSample = samples[0];
-		const jobId = firstSample.id;
 
 		return {
-			job_id: jobId,
+			job_id: firstSample.id,
 			sample_date: firstSample.date,
 			type_code: "X",
 			samples,
@@ -250,16 +345,15 @@ export class ParseExcelFiles extends BaseComponent {
 			if (sample.measurements.length === 0) {
 				return `Ragnarok Failure: Sample '${sample.id}' (${sample.site}) has no measurements.`;
 			}
-		}
 
-		const seen = new Set<string>();
-		for (const sample of data.samples) {
+			// Duplicates matter per sample: columns are distinct samples even when
+			// they share a site and carry no order number to tell them apart.
+			const seen = new Set<string>();
 			for (const m of sample.measurements) {
-				const key = `${m.labId}|${m.parameter}`;
-				if (seen.has(key)) {
-					return `Duplicate measurement found: ${m.parameter} for sample ${m.labId}`;
+				if (seen.has(m.parameter)) {
+					return `Duplicate measurement found: ${m.parameter} for sample ${m.labId} (${m.site})`;
 				}
-				seen.add(key);
+				seen.add(m.parameter);
 			}
 		}
 

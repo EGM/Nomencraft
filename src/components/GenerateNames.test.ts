@@ -68,7 +68,7 @@ GenerateNames.prototype.loadPatterns = async function () {
 Deno.test("GenerateNames: fails when data is missing", async () => {
 	const component = new GenerateNames();
 	const input = new Map<string, unknown>([
-		["patternPath", "some/path/patterns.yaml"],
+		["patternPaths", ["some/path/patterns.yaml"]],
 	]);
 
 	const result = await component.process(input);
@@ -81,7 +81,7 @@ Deno.test("GenerateNames: fails when data is missing", async () => {
 	);
 });
 
-Deno.test("GenerateNames: fails when patternPath is missing", async () => {
+Deno.test("GenerateNames: fails when patternPaths is missing", async () => {
 	const component = new GenerateNames();
 	const input = new Map<string, unknown>([
 		["parsedData", makeParsedData()],
@@ -91,14 +91,14 @@ Deno.test("GenerateNames: fails when patternPath is missing", async () => {
 	const result = await component.process(input);
 
 	assert(!result.success);
-	assert(result.error.includes("Missing or invalid 'patternPath'"));
+	assert(result.error.includes("Missing or invalid 'patternPaths'"));
 });
 
 Deno.test("GenerateNames: succeeds with valid data + patterns", async () => {
 	const component = new GenerateNames();
 	const input = new Map<string, unknown>([
 		["parsedData", makeParsedData()],
-		["patternPath", "fake/path.yaml"],
+		["patternPaths", ["fake/path.yaml"]],
 		["filePairs", makeFilePair()],
 	]);
 
@@ -138,7 +138,7 @@ Deno.test("GenerateNames: falls back to Unknown when no pattern matches", async 
 
 	const input = new Map<string, unknown>([
 		["parsedData", makeParsedData()],
-		["patternPath", "fake/path.yaml"],
+		["patternPaths", ["fake/path.yaml"]],
 		["filePairs", makeFilePair()],
 	]);
 
@@ -190,7 +190,7 @@ Deno.test("GenerateNames: weekend pattern only applies on Sat/Sun", async () => 
 		const component = new GenerateNames();
 		const input = new Map<string, unknown>([
 			["parsedData", makeParsedData({ sample_date: sampleDate })],
-			["patternPath", "fake/path.yaml"],
+			["patternPaths", ["fake/path.yaml"]],
 			["filePairs", makeFilePair()],
 		]);
 

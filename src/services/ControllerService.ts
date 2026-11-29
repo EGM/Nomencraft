@@ -1,4 +1,4 @@
-import { join } from "@std/path";
+import { basename } from "@std/path";
 import { GenerateNames } from "../components/GenerateNames.ts";
 import { GenerateUndoFile } from "../components/GenerateUndoFile.ts";
 import { ParseExcelFiles } from "../components/ParseExcelFiles.ts";
@@ -13,8 +13,10 @@ import {
 	Result,
 } from "../core/types.ts";
 import { configDir } from "../utils/configDir.ts";
+import { resolvePatternFiles } from "../utils/resolvePatterns.ts";
 import { ShowData } from "../components/ShowData.ts";
 import { ActuateFiles } from "../components/ActuateFiles.ts";
+import { Preflight } from "../components/Preflight.ts";
 
 /**
  * @name ControllerService
@@ -92,12 +94,36 @@ export class ControllerService extends BaseService {
 		const outputDir = this.options.outputDir ?? this.path;
 		board.set("outputDir", outputDir);
 
-		board.set(
-			"patternPath",
-			join(configDir.config, "patterns", `${this.options.pattern}.yaml`),
+		if (!this.options.pattern) {
+			const message = "No pattern given: use -p <pattern-name>";
+			this.log("error", message);
+			return this.fail(message, board);
+		}
+
+		const patternPaths = await resolvePatternFiles(
+			configDir.patterns,
+			this.options.pattern,
 		);
 
+		if (patternPaths.length === 0) {
+			const message = `No pattern file matches '${
+				this.options.pattern
+			}' in ${configDir.patterns}`;
+			this.log("error", message);
+			return this.fail(message, board);
+		}
+
+		this.log(
+			"debug",
+			`Loading ${patternPaths.length} pattern file(s): ${
+				patternPaths.map((path) => basename(path)).join(", ")
+			}`,
+		);
+
+		board.set("patternPaths", patternPaths);
+
 		const pipeline = createPipeline(
+			new Preflight(),
 			new ReadFilePairs(),
 			new ParseExcelFiles(),
 			new GenerateNames(),

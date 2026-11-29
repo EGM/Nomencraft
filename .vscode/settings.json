@@ -17,6 +17,10 @@
   "deno.suggest.imports.hosts": {
     "https://jsr.io": true
   },
+  // JSON Schema for runtime pattern files: hover help, autocomplete, red squiggles
+  "yaml.schemas": {
+    "./schemas/patterns.schema.json": ["examples/*.yaml"]
+  },
   // Optional: keep formatting consistent across the workspace
   "editor.tabSize": 2,
   "editor.insertSpaces": true,

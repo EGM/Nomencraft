@@ -40,7 +40,9 @@ export class GenerateNames extends BaseComponent {
 		try {
 			const parsedList = input.get("parsedData");
 
-			const patternPath = input.get("patternPath") as string | undefined;
+			const patternPaths = input.get("patternPaths") as
+				| string[]
+				| undefined;
 			const filePairs = input.get("filePairs") as FilePair[] | undefined;
 
 			// Validate inputs
@@ -59,8 +61,13 @@ export class GenerateNames extends BaseComponent {
 				return { success: true, value: input };
 			}
 
-			if (!patternPath || typeof patternPath !== "string") {
-				this.failed("Missing or invalid 'patternPath'");
+			if (
+				!Array.isArray(patternPaths) || patternPaths.length === 0 ||
+				patternPaths.some((path) => typeof path !== "string")
+			) {
+				this.failed(
+					"Missing or invalid 'patternPaths' (must be string[])",
+				);
 			}
 
 			if (
@@ -82,7 +89,7 @@ export class GenerateNames extends BaseComponent {
 				`Received ${parsedList.length} ParsedData entries and ${filePairs.length} filePairs`,
 			);
 
-			const patterns = await this.loadPatterns(patternPath);
+			const patterns = await this.loadPatterns(patternPaths as string[]);
 			if (patterns.length === 0) {
 				this.failed("No patterns loaded. Check pattern path.");
 			}
@@ -138,7 +145,36 @@ export class GenerateNames extends BaseComponent {
 		}
 	}
 
-	private async loadPatterns(patternPath: string): Promise<PatternConfig[]> {
+	/**
+	 * @description Loads every pattern file, concatenating them in the given
+	 * order. Matching is first-match-wins, so earlier files take precedence.
+	 */
+	private async loadPatterns(
+		patternPaths: string[],
+	): Promise<PatternConfig[]> {
+		const patterns: PatternConfig[] = [];
+		const definedIn = new Map<string, string>();
+
+		for (const patternPath of patternPaths) {
+			for (const pattern of await this.loadPatternFile(patternPath)) {
+				const previous = definedIn.get(pattern.name);
+				if (previous) {
+					this.emitWarning(
+						`Pattern '${pattern.name}' is defined in both ${previous} and ${patternPath}; the first one wins.`,
+					);
+				} else {
+					definedIn.set(pattern.name, patternPath);
+				}
+				patterns.push(pattern);
+			}
+		}
+
+		return patterns;
+	}
+
+	private async loadPatternFile(
+		patternPath: string,
+	): Promise<PatternConfig[]> {
 		try {
 			const stat = await Deno.stat(patternPath);
 			if (!stat.isFile) {
@@ -149,7 +185,9 @@ export class GenerateNames extends BaseComponent {
 			const parsed = parseYaml(content);
 
 			if (!Array.isArray(parsed)) {
-				this.failed("Pattern file must be a YAML array");
+				this.failed(
+					`Pattern file must be a YAML array: ${patternPath}`,
+				);
 			}
 
 			return parsed as PatternConfig[];

@@ -1,5 +1,5 @@
 // src/utils/cli.ts
-import { Command, Option } from "@cliffy/command";
+import { Command } from "@cliffy/command";
 import { configDir } from "./configDir.ts";
 import { configureLogger, LoggerOptions } from "../utils/logger.ts";
 import { ControllerService } from "../services/ControllerService.ts";
@@ -7,11 +7,9 @@ import {
 	PatternService,
 	PatternServiceOptions,
 } from "../services/PatternService.ts";
-import { shallowEqual } from "../utils/compare.ts";
-import { ControllerOptions } from "../core/types.ts";
+import { resolveMode } from "./cliMode.ts";
 
 await configDir.init();
-const defaultOptions = { mode: "dry-run", json: false, quiet: false };
 
 // Sub command line interface for handling patterns
 const patternCli = new Command()
@@ -35,8 +33,11 @@ const patternCli = new Command()
 		"File to capture logging output to instead of console",
 	)
 	.action(async (options) => {
-		if (shallowEqual(options, { json: false, quiet: false })) {
+		if (
+			!options.list && !options.add && !options.info && !options.validate
+		) {
 			patternCli.showHelp();
+			return;
 		}
 
 		const loggerOptions = {
@@ -81,16 +82,21 @@ export const cli: DenoDocLintIsDumb = new Command()
 	.argument("<path:string>", "Directory to scan for files (default: .)", {
 		default: ".",
 	})
-	.option("-m, --mode [mode:string]", "Mode: dry-run, rename, move", {
-		default: "dry-run",
-	})
+	.option(
+		"-c, --copy",
+		"Copy renamed files to --output-dir (last of --copy/--move wins)",
+	)
+	.option(
+		"-m, --move",
+		"Move renamed files to --output-dir (last of --copy/--move wins)",
+	)
 	.option(
 		"-p, --pattern <pattern-name:string>",
-		"The name of the pattern defining the filename",
+		"Pattern name, or a glob like 'wwtp1_*' that loads every matching pattern file",
 	)
 	.option(
 		"-o, --output-dir <path:string>",
-		"Target directory for 'move' mode",
+		"Destination directory for --copy and --move",
 	)
 	.option(
 		"--json",
@@ -102,15 +108,13 @@ export const cli: DenoDocLintIsDumb = new Command()
 		"--log <log-filename:string>",
 		"File to capture logging output to instead of console",
 	)
-	.action((options, path) => {
-		if (shallowEqual(options, defaultOptions)) cli.showHelp();
+	.action(async (options, path) => {
+		if (Deno.args.length === 0) {
+			cli.showHelp();
+			return;
+		}
 
-		// The next line is to modify the type of options.node from <string | true> to <string> for the ControllerService,
-		// this can be removed if you ever make the mode required <mode> instead of optional [mode] in the options above.
-		const mode = typeof options.mode === "string"
-			? options.mode
-			: "dry-run";
-		options.mode = mode;
+		const mode = resolveMode(Deno.args);
 
 		const loggerOptions = {
 			json: options.json,
@@ -120,9 +124,15 @@ export const cli: DenoDocLintIsDumb = new Command()
 
 		configureLogger(loggerOptions);
 		const controller = new ControllerService(
-			options as ControllerOptions,
+			{
+				mode,
+				pattern: options.pattern,
+				outputDir: options.outputDir,
+				logFilename: options.log,
+			},
 			path,
 		);
-		controller.run();
+		const result = await controller.run();
+		if (!result.success) Deno.exitCode = 1;
 	})
 	.command("pattern", patternCli);
