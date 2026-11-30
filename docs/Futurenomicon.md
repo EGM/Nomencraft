@@ -742,8 +742,9 @@ wants to express.
 
 1. **Order is the only precedence.** `findMatchedPattern` walks the list and stops at
    the first hit. That is why `Weekend` has to sit above `Daily`, where it is easy to
-   bump out of place and silently break Saturday. Nothing in the file says "I am the
-   specific one"; the reader has to infer it from taste.
+   bump out of place and silently hand every weekend job to the weekday pattern.
+   Nothing in the file says "I am the specific one"; the reader has to infer it from
+   taste.
 
 2. **Everything is mandatory.** A trigger is `parameter` + `sites`, both required, both
    significant. There is no way to say "recognise this report by its solids test, and
@@ -761,6 +762,12 @@ wants to express.
 5. **Names live in the engine.** `EF WWTP1`, `Lab EF`, `J{job}` are string literals in
    `GenerateNames`. Adding WWTP2 means editing TypeScript, even though the Futurenomicon
    has been promising `{{@location}}` templates for a while now.
+
+6. **The lab's calendar is not data.** `Daily` and `Weekend` are named for the pickup
+   schedule, not for the sample: weekends are simply when nobody collects, and the
+   weekday filter is a stand-in for that. It is wrong the three to five times a year
+   the lab closes for a holiday and pulls a "weekend" set on, say, a Wednesday. No
+   pattern file can say "closed on these dates", so those jobs are corrected by hand.
 
 ### Direction: `version: 2`
 
@@ -835,6 +842,8 @@ and a coverage report can honestly say "matched on required tags only".
   or stay its own thing because quarter boundaries are already awkward?
 - Do `code` and `type_word` survive templating, or does `name:` absorb them entirely?
 - Should sections be file-local, or shared through the `%APPDATA%\Nomencraft` config?
+- Should a pattern be able to declare the lab's closure calendar (`closed: [2026-12-25]`)
+  so holiday jobs fall into the Weekend bucket by rule instead of by hand?
 - Is `optional` ever *useful* outside of reporting, or is it decoration? (Be honest.)
 - Does the per-facility split happen via `lab`/`plant` variables, or via separate
   pattern files selected by prefix (`-p wwtp2_*`)?
