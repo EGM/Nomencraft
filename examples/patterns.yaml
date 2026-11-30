@@ -1,6 +1,12 @@
 # yaml-language-server: $schema=../schemas/patterns.schema.json
 # patterns.yaml
 # Defines the rules for identifying sample types and generating filenames.
+#
+# "Daily" and "Weekend" are named after the lab's pickup schedule, not the sample:
+# nobody collects at weekends, so a Saturday job is still a Daily report, filed as
+# (S). Holidays are the exception - when the lab is closed a weekday lands in the
+# Weekend bucket, which the weekday filter below cannot see. Fix those three to
+# five jobs a year by hand.
 
 - name: "Weekend"
   code: "S"
@@ -8,7 +14,6 @@
   triggers:
     - parameter: "Total Suspended Solids"
       sites: ["EFA-2"]
-  weekdays: ["Sat", "Sun"]
   date_format: "day_of_week"
 
 - name: "Daily"
@@ -21,7 +26,6 @@
       sites: ["EFA-2"]
     - parameter: "Carbonaceous Biochemical Oxygen Demand"
       sites: ["EFA-2"]
-  weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri"]
   date_format: "day_of_week"
 
 - name: "Weekly"

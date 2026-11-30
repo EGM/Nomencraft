@@ -1,17 +1,25 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Nomencraft pattern file",
-  "description": "The runtime pattern file loaded by `nomencraft -p <name>`. It is an ordered list: the first pattern with a matching trigger wins, so more specific patterns (e.g. Weekend) must sit above more general ones (e.g. Daily). Trigger parameters are matched case-insensitively against the whole parameter column, and sites are compared after canonicalization.",
+  "description": "The runtime pattern file loaded by `nomencraft -p <name>`. It is an ordered list: patterns are tried top to bottom and the first match wins, so put the narrower pattern first (the Weekend rule above Daily, for example). Trigger parameters are matched case-insensitively against the whole parameter column, and sites are compared after canonicalization.",
   "type": "array",
   "minItems": 1,
-  "items": { "$ref": "#/definitions/pattern" },
+  "items": {
+    "$ref": "#/definitions/pattern"
+  },
   "definitions": {
     "pattern": {
       "title": "Pattern",
       "type": "object",
       "additionalProperties": false,
       "$comment": "Strict on purpose. The engine ignores keys it does not know, so a typo such as `weekday:` instead of `weekdays:` would silently apply the pattern to every day of the week.",
-      "required": ["name", "code", "type_word", "triggers", "date_format"],
+      "required": [
+        "name",
+        "code",
+        "type_word",
+        "triggers",
+        "date_format"
+      ],
       "properties": {
         "name": {
           "type": "string",
@@ -23,7 +31,17 @@
           "minLength": 1,
           "pattern": "^\\S+$",
           "description": "Short type code, written into the Excel filename as `2026-04-22 (D) Lab Report ...`. No whitespace allowed. It also decides the PDF middle part for D and S (weekday) and Q (quarter).",
-          "examples": ["D", "S", "W", "M", "Q", "A", "V", "PQ", "PS"]
+          "examples": [
+            "D",
+            "S",
+            "W",
+            "M",
+            "Q",
+            "A",
+            "V",
+            "PQ",
+            "PS"
+          ]
         },
         "type_word": {
           "type": "string",
@@ -34,40 +52,22 @@
           "type": "array",
           "minItems": 1,
           "description": "Any one matching trigger is enough for the pattern to apply. An empty list can never match, so it is rejected here rather than silently producing Unknown (X) rows.",
-          "items": { "$ref": "#/definitions/trigger" }
+          "items": {
+            "$ref": "#/definitions/trigger"
+          }
         },
         "date_format": {
-          "enum": ["day_of_week", "fixed", "quarter"],
-          "description": "How the sample date is rendered. `day_of_week` and `fixed` leave `type_word` alone (a weekday only reaches PDF names for codes D and S). `quarter` replaces the type word with `Q1 MW`..`Q4 MW` derived from the sample month.",
+          "enum": [
+            "day_of_week",
+            "fixed",
+            "quarter"
+          ],
+          "description": "How the sample date is used in the generated names. `day_of_week` and `fixed` leave `type_word` alone (a weekday only reaches PDF names for codes D and S). `quarter` replaces the type word with `Q1 MW`..`Q4 MW` derived from the sample month.",
           "markdownEnumDescriptions": [
-            "`day_of_week` — the pattern is about the day the sample was taken; codes D and S put the short weekday into the PDF name.",
-            "`fixed` — use `type_word` verbatim, e.g. `Weekly`, `Screwpress % Solids`.",
-            "`quarter` — derive Q1..Q4 from the sample date for both the PDF name and the `typeWord` column."
+            "The type normally follows the lab's pickup schedule; codes D and S put the short weekday into the PDF name.",
+            "Use `type_word` verbatim, e.g. `Weekly`, `Screwpress % Solids`.",
+            "Derive Q1..Q4 from the sample date for both the PDF name and the `typeWord` column."
           ]
-        },
-        "weekdays": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "Restricts the pattern to these weekdays, judged by the sample date. Omit the key entirely to mean \"any day\" — an empty list is rejected so it cannot be misread as \"never\". Matching is a case-insensitive prefix test, so `Mon` and `Monday` both work. This is what lets Weekend sit above Daily while sharing the TSS / EFA-2 trigger.",
-          "items": {
-            "enum": [
-              "Mon",
-              "Tue",
-              "Wed",
-              "Thu",
-              "Fri",
-              "Sat",
-              "Sun",
-              "Monday",
-              "Tuesday",
-              "Wednesday",
-              "Thursday",
-              "Friday",
-              "Saturday",
-              "Sunday"
-            ]
-          }
         }
       }
     },
@@ -76,21 +76,39 @@
       "description": "A pattern applies when any one of its triggers matches: the job must contain a sample at one of `sites` that carries a measurement named `parameter`.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["parameter", "sites"],
+      "required": [
+        "parameter",
+        "sites"
+      ],
       "properties": {
         "parameter": {
           "type": "string",
           "minLength": 1,
           "description": "Measurement name to look for, compared case-insensitively against the whole parameter value from the worksheet. Spelling here must match the lab's wording (commas, `(as N)` and all).",
-          "examples": ["Total Suspended Solids", "Coliform, Fecal"]
+          "examples": [
+            "Total Suspended Solids",
+            "Coliform, Fecal"
+          ]
         },
         "sites": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
           "description": "Sites where that measurement counts. Compared after canonicalization, so case, spacing and punctuation differences do not matter. An empty list never matches.",
-          "items": { "type": "string", "minLength": 1 },
-          "examples": [["EFA-2"], ["Ditch #3", "Ditch #4", "Ditch #5"]]
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "examples": [
+            [
+              "EFA-2"
+            ],
+            [
+              "Ditch #3",
+              "Ditch #4",
+              "Ditch #5"
+            ]
+          ]
         }
       }
     }
