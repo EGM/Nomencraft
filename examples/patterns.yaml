@@ -127,12 +127,13 @@
 - name: "OutfallMonthly"
   code: "OM"
   type_word: "Outfall Monthly"
+  # No "Nitrogen, Kjeldahl" trigger: OutfallDaily claims that parameter at
+  # EFD-1, and matching is first-match-wins. A monthly outfall report carries
+  # the ammonia/nutrient/metals panel listed here instead.
   triggers:
     - parameter: "Copper"
       sites: ["EFD-1"]
     - parameter: "Ammonia"
-      sites: ["EFD-1"]
-    - parameter: "Nitrogen, Kjeldahl"
       sites: ["EFD-1"]
     - parameter: "Nitrate Nitrite as N"
       sites: ["EFD-1"]
@@ -177,7 +178,7 @@
   date_format: "fixed"
 
 - name: "OutfallMercury"
-  code: "OD"
+  code: "OHg"
   type_word: "Outfall Mercury"
   triggers:
     - parameter: "Mercury"

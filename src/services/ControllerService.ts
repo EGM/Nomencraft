@@ -106,9 +106,8 @@ export class ControllerService extends BaseService {
 		);
 
 		if (patternPaths.length === 0) {
-			const message = `No pattern file matches '${
-				this.options.pattern
-			}' in ${configDir.patterns}`;
+			const message =
+				`No pattern file matches '${this.options.pattern}' in ${configDir.patterns}`;
 			this.log("error", message);
 			return this.fail(message, board);
 		}

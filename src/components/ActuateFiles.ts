@@ -89,7 +89,10 @@ export class ActuateFiles extends BaseComponent
 			const claimed = new Map<string, string>();
 			const collisions: string[] = [];
 			for (const f of files) {
-				const ops: Array<[string, string]> = [[f.excelSource, f.excelDest]];
+				const ops: Array<[string, string]> = [[
+					f.excelSource,
+					f.excelDest,
+				]];
 				if (f.pdfSource && f.pdfDest) {
 					ops.push([f.pdfSource, f.pdfDest]);
 				}
@@ -119,11 +122,15 @@ export class ActuateFiles extends BaseComponent
 			if (this.mode === "dry-run") {
 				for (const f of files) {
 					this.emitDebug(
-						`DRY-RUN ${basename(f.excelSource)} -> ${basename(f.excelDest)}`,
+						`DRY-RUN ${basename(f.excelSource)} -> ${
+							basename(f.excelDest)
+						}`,
 					);
 					if (f.pdfSource && f.pdfDest) {
 						this.emitDebug(
-							`DRY-RUN ${basename(f.pdfSource)} -> ${basename(f.pdfDest)}`,
+							`DRY-RUN ${basename(f.pdfSource)} -> ${
+								basename(f.pdfDest)
+							}`,
 						);
 					}
 				}
