@@ -24,8 +24,8 @@
   "imports": {
     "@cliffy/command": "jsr:@cliffy/command@^1.0.0",
     "@cross/dir": "jsr:@cross/dir@^1.1.1",
-    		"@deno/doc": "jsr:@deno/doc@^0.198.0",
-		"@e965/xlsx": "jsr:@e965/xlsx@^0.20.2",
+    "@deno/doc": "jsr:@deno/doc@^0.198.0",
+    "@e965/xlsx": "jsr:@e965/xlsx@^0.20.2",
     "@egm/wtflib": "jsr:@egm/wtflib@^0.1.0",
     "@iankulin/logger": "jsr:@iankulin/logger@^1.1.1",
     "@psych/sheet": "jsr:@psych/sheet@^1.0.8",
@@ -122,7 +122,8 @@
     // Installation tasks
     // ------------------------------------------------------------
     "install:local": {
-      "command": "deno install --global -f -n nomencraft --config deno.jsonc --allow-read --allow-write --allow-env=init_cwd,appdata --allow-sys=hostname src/main.ts",
+      //  "command": "deno install --global -f -n nomencraft --config deno.jsonc --allow-read --allow-write --allow-env=init_cwd,appdata --allow-sys=hostname src/main.ts",
+      "command": "deno install --global -f -n nomencraft --config deno.jsonc --allow-all src/main.ts",
       "description": "Install Nomencraft globally from local source"
     },
     "uninstall": {

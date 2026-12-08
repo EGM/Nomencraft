@@ -272,9 +272,12 @@ export class GenerateNames extends BaseComponent {
 		const jobSuffix = job.job_id.split("-").slice(1).join("-");
 		const labName = "EF";
 
-		// Excel name
-		const newExcelName =
-			`${dateStr} (${pattern.code}) Lab Report EF WWTP1.xlsx`;
+		// Excel name. An Unknown (X) job has no type word, so two such reports on
+		// the same day would claim one destination; the job suffix keeps them
+		// apart, the same way the PDF name already ends in J<suffix>.
+		const newExcelName = pattern.code === "X"
+			? `${dateStr} (${pattern.code}) Lab Report EF WWTP1 J${jobSuffix}.xlsx`
+			: `${dateStr} (${pattern.code}) Lab Report EF WWTP1.xlsx`;
 
 		// PDF name
 		let newPdfName: string | undefined = undefined;
