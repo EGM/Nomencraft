@@ -10,6 +10,16 @@
 # Weekend bucket, which the weekday filter below cannot see. Fix those three to
 # five jobs a year by hand.
 
+- name: "Daily"
+  code: "D"
+  type_word: "Daily"
+  triggers:
+    - parameter: "Coliform, Fecal"
+      sites: ["EFA-2"]
+    - parameter: "Carbonaceous Biochemical Oxygen Demand"
+      sites: ["EFA-2"]
+  date_format: "day_of_week"
+
 - name: "Weekend"
   code: "S"
   type_word: "Daily"
@@ -22,8 +32,6 @@
   code: "D"
   type_word: "Daily"
   triggers:
-    - parameter: "Total Suspended Solids"
-      sites: ["EFA-2"]
     - parameter: "Coliform, Fecal"
       sites: ["EFA-2"]
     - parameter: "Carbonaceous Biochemical Oxygen Demand"
