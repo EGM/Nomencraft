@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../schemas/patterns.schema.json
+# outfall.yaml
+# Outfall (EFD-1) rules. Codes use a vertical ellipsis to show the group:
+# (O⋮D) is a D code in the O group. Load these with: -p "*"
+#
+# Order matters: matching is first-match-wins, so the monthly panel is tested
+# before the daily one. OutfallMonthly has no "Nitrogen, Kjeldahl" trigger,
+# because OutfallDaily owns that parameter and a monthly job carries the
+# ammonia/nutrient/metals panel instead.
+
+- name: "OutfallMonthly"
+  code: "O⋮M"
+  type_word: "Outfall Monthly"
+  triggers:
+    - parameter: "Copper"
+      sites: ["EFD-1"]
+    - parameter: "Ammonia"
+      sites: ["EFD-1"]
+    - parameter: "Nitrate Nitrite as N"
+      sites: ["EFD-1"]
+    - parameter: "Orthophosphate as P, Dissolved"
+      sites: ["EFD-1"]
+    - parameter: "Total Phosphorus as P"
+      sites: ["EFD-1"]
+    - parameter: "Cyanide, Total"
+      sites: ["EFD-1"]
+    - parameter: "Nitrogen, Organic"
+      sites: ["EFD-1"]
+    - parameter: "Nitrogen, Total"
+      sites: ["EFD-1"]
+    - parameter: "Nitrate as N"
+      sites: ["EFD-1"]
+    - parameter: "Nitrite as N"
+      sites: ["EFD-1"]
+  date_format: "fixed"
+
+- name: "OutfallWeekly"
+  code: "O⋮W"
+  type_word: "Outfall Weekly"
+  triggers:
+    - parameter: "Coliform, Fecal"
+      sites: ["EFD-1"]
+    - parameter: "Enterococcus group bacteria"
+      sites: ["EFD-1"]
+  date_format: "fixed"
+
+- name: "OutfallDaily"
+  code: "O⋮D"
+  type_word: "Outfall Daily"
+  triggers:
+    - parameter: "Total Suspended Solids"
+      sites: ["EFD-1"]
+    - parameter: "Nitrogen, Kjeldahl"
+      sites: ["EFD-1"]
+    - parameter: "Carbonaceous Biochemical Oxygen Demand"
+      sites: ["EFD-1"]
+  date_format: "fixed"
+
+- name: "OutfallMercury"
+  code: "O⋮Hg"
+  type_word: "Outfall Mercury"
+  triggers:
+    - parameter: "Mercury"
+      sites: ["EFD-1"]
+  date_format: "fixed"

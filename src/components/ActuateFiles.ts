@@ -58,22 +58,42 @@ export class ActuateFiles extends BaseComponent
 				this.failed("Missing or invalid 'outputDir'");
 			}
 
-			// Reattach full paths to NamedFile entries
-			const filesWithPaths = namedFiles.map((nf, i) => {
-				const pair = filePairs[i];
+			// Unknown (X) rows are a debugging aid. They stay in the input
+			// directory, so a missing pattern never buries real reports in the
+			// output and never consumes an output name.
+			const skippedUnknown = namedFiles.filter((nf) =>
+				nf.typeCode === "X"
+			);
+			if (skippedUnknown.length > 0) {
+				for (const nf of skippedUnknown) {
+					this.emitDebug(
+						`SKIP Unknown (X) ${nf.newExcelName}${
+							nf.newPdfName ? ` + ${nf.newPdfName}` : ""
+						} stays in ${inputDir}`,
+					);
+				}
+				this.emitWarning(
+					`${skippedUnknown.length} Unknown (X) file pair(s) stay in the input directory: not copied or moved`,
+				);
+			}
 
-				return {
-					...nf,
-					excelSource: join(inputDir, pair.excelName),
-					excelDest: join(outputDir, nf.newExcelName),
-					...(pair.pdfName && nf.newPdfName
-						? {
-							pdfSource: join(inputDir, pair.pdfName),
-							pdfDest: join(outputDir, nf.newPdfName),
-						}
-						: {}),
-				};
-			});
+			// Reattach full paths to NamedFile entries
+			const filesWithPaths = namedFiles
+				.map((nf, i) => ({ nf, pair: filePairs[i] }))
+				.filter(({ nf }) => nf.typeCode !== "X")
+				.map(({ nf, pair }) => {
+					return {
+						...nf,
+						excelSource: join(inputDir, pair.excelName),
+						excelDest: join(outputDir, nf.newExcelName),
+						...(pair.pdfName && nf.newPdfName
+							? {
+								pdfSource: join(inputDir, pair.pdfName),
+								pdfDest: join(outputDir, nf.newPdfName),
+							}
+							: {}),
+					};
+				});
 
 			const files = filesWithPaths as Array<
 				{
@@ -135,9 +155,16 @@ export class ActuateFiles extends BaseComponent
 					}
 				}
 				this.emitDebug(
-					`Dry-run mode: ${filesWithPaths.length} file operations simulated`,
+					`Dry-run mode: ${filesWithPaths.length} file operations simulated, ${skippedUnknown.length} skipped as Unknown (X)`,
 				);
 				input.set("actuationPreview", filesWithPaths);
+				this.finished();
+				return { success: true, value: input };
+			}
+
+			// Nothing to move: leave the undo file from the last real run alone.
+			if (filesWithPaths.length === 0) {
+				this.emitDebug("No files to actuate; filesystem untouched");
 				this.finished();
 				return { success: true, value: input };
 			}
