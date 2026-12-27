@@ -24,7 +24,6 @@
   "imports": {
     "@cliffy/command": "jsr:@cliffy/command@^1.0.0",
     "@cross/dir": "jsr:@cross/dir@^1.1.1",
-    "@deno/doc": "jsr:@deno/doc@^0.198.0",
     "@e965/xlsx": "jsr:@e965/xlsx@^0.20.2",
     "@egm/wtflib": "jsr:@egm/wtflib@^0.1.0",
     "@iankulin/logger": "jsr:@iankulin/logger@^1.1.1",
@@ -33,8 +32,7 @@
     "@std/fs": "jsr:@std/fs@^1.0.23",
     "@std/path": "jsr:@std/path@^1.1.4",
     "@std/semver": "jsr:@std/semver@^1.0.8",
-    "@std/yaml": "jsr:@std/yaml@^1.1.0",
-    "@tmpl/core": "jsr:@tmpl/core@^0.6.3"
+    "@std/yaml": "jsr:@std/yaml@^1.1.0"
   },
   "lint": {
     "include": [
@@ -117,7 +115,7 @@
     },
     "docs:lint": "deno doc --lint src/ ",
     "docs:html": "deno doc --html --output=docs-html src/ ",
-    "docs:md": "deno run -P=docsmd src/_meta/deno_docs--markdown.ts src/ docs-md",
+    "docs:md": "deno run -P=docsmd src/_meta/gen_docs.ts src/ docs-md",
     // ------------------------------------------------------------
     // Installation tasks
     // ------------------------------------------------------------

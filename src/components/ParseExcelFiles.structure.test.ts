@@ -1,5 +1,5 @@
 // src/components/ParseExcelFiles.test.ts
-import "../_meta/test_globals.ts";
+import "./test_globals.ts";
 import { assert, assertEquals } from "@std/assert";
 import { ParseExcelFiles } from "./ParseExcelFiles.ts";
 import { __setImportGridMock, Grid } from "../utils/sheet.ts";

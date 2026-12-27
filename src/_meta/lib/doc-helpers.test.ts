@@ -1,198 +1,188 @@
 // deno-lint-ignore-file no-explicit-any
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { docNodeToMarkdown } from "./doc-helpers.ts";
+import { renderApi, renderSymbol, renderType } from "./doc-helpers.ts";
+import type { DocSymbol } from "./types.ts";
 
-// Tiny helper to build synthetic DocNode-like objects
-function makeNode(decl: any) {
-	return {
-		symbols: [
-			{
-				declarations: [decl],
-			},
-		],
-	};
+function sym(name: string, decl: any): DocSymbol {
+	return { name, declarations: [decl] } as DocSymbol;
 }
 
-Deno.test("header: uses symbolName and kind", () => {
-	const node = makeNode({ kind: "class" });
-	const md = docNodeToMarkdown(node as any, "MyClass");
-	assertStringIncludes(md, "## MyClass (class)");
+Deno.test("renderType: uses repr when present", () => {
+	assertEquals(renderType({ repr: "string", kind: "keyword" }), "string");
 });
 
-Deno.test("header: falls back to 'module' when kind missing", () => {
-	const node = makeNode({});
-	const md = docNodeToMarkdown(node as any, "Mystery");
-	assertStringIncludes(md, "## Mystery (module)");
+Deno.test("renderType: typeRef keeps its type arguments", () => {
+	const t = {
+		repr: "Promise",
+		kind: "typeRef",
+		value: {
+			typeName: "Promise",
+			typeParams: [{
+				repr: "Result",
+				kind: "typeRef",
+				value: { typeName: "Result" },
+			}],
+		},
+	};
+	assertEquals(renderType(t), "Promise<Result>");
 });
 
-Deno.test("description: includes jsDoc.doc when present", () => {
-	const node = makeNode({
-		jsDoc: { doc: "A test description." },
-	});
-	const md = docNodeToMarkdown(node as any, "Thing");
-	assertStringIncludes(md, "A test description.");
+Deno.test("renderType: rebuilds array and union without repr", () => {
+	const array = {
+		kind: "array",
+		value: { repr: "ParsedData", kind: "typeRef" },
+	};
+	assertEquals(renderType(array), "ParsedData[]");
+	const union = {
+		kind: "union",
+		value: [{ repr: "string" }, { repr: "number" }],
+	};
+	assertEquals(renderType(union), "string | number");
 });
 
-Deno.test("description: omitted when missing", () => {
-	const node = makeNode({});
-	const md = docNodeToMarkdown(node as any, "Thing");
-	// Should not blow up or include undefined
-	assertEquals(md.includes("undefined"), false);
+Deno.test("function: doc, custom tag, signature", () => {
+	const md = renderSymbol(sym("findHit", {
+		kind: "function",
+		jsDoc: {
+			doc: "Find a hit.",
+			tags: [
+				{ kind: "unsupported", value: "@intent Keep the match pure." },
+				{ kind: "unsupported", value: "@ai Do not guess." },
+			],
+		},
+		def: {
+			params: [
+				{
+					kind: "identifier",
+					name: "jobs",
+					tsType: { kind: "array", value: { repr: "ParsedData" } },
+				},
+				{
+					kind: "identifier",
+					name: "window",
+					optional: true,
+					tsType: { repr: "number" },
+				},
+			],
+			returnType: { repr: "DuplicateHit[]" },
+		},
+	}));
+
+	assertStringIncludes(md, "### findHit (function)");
+	assertStringIncludes(md, "Find a hit.");
+	assertStringIncludes(md, "- **@intent** – Keep the match pure.");
+	assertStringIncludes(md, "- **@ai** – Do not guess.");
+	assertStringIncludes(
+		md,
+		"function findHit(jobs: ParsedData[], window: number): DuplicateHit[]",
+	);
 });
 
-Deno.test("tags: renders tags section when tags exist", () => {
-	const node = makeNode({
+Deno.test("class: header, properties, methods", () => {
+	const md = renderSymbol(sym("Worker", {
+		kind: "class",
+		jsDoc: { doc: "Does work." },
+		def: {
+			isAbstract: true,
+			extends: "Base",
+			properties: [
+				{
+					name: "count",
+					tsType: { repr: "number" },
+					jsDoc: { doc: "How many." },
+				},
+			],
+			methods: [
+				{
+					name: "run",
+					functionDef: {
+						params: [{
+							kind: "identifier",
+							name: "x",
+							tsType: { repr: "number" },
+						}],
+						returnType: { repr: "Promise<boolean>" },
+					},
+					jsDoc: { doc: "Runs once." },
+				},
+			],
+		},
+	}));
+
+	assertStringIncludes(md, "### Worker (class)");
+	assertStringIncludes(md, "abstract class Worker extends Base");
+	assertStringIncludes(md, "- **count**: `number` – How many.");
+	assertStringIncludes(
+		md,
+		"- **run(x: number): Promise<boolean>** – Runs once.",
+	);
+});
+
+Deno.test("type alias and variable", () => {
+	const alias = renderSymbol(sym("Mode", {
+		kind: "typeAlias",
+		def: { tsType: { repr: '"copy" | "move"' } },
+	}));
+	assertStringIncludes(alias, 'type Mode = "copy" | "move";');
+
+	const variable = renderSymbol(sym("WINDOW", {
+		kind: "variable",
+		def: { kind: "const", tsType: { repr: "number" } },
+	}));
+	assertStringIncludes(variable, "const WINDOW: number");
+});
+
+Deno.test("standard tag with doc and empty tag", () => {
+	const md = renderSymbol(sym("Thing", {
+		kind: "function",
 		jsDoc: {
 			tags: [
-				{ kind: "intent", name: "", value: "Testing" },
-				{ kind: "decision", name: "foo", value: "bar" },
+				{ kind: "param", name: "x", doc: "The input." },
+				{ kind: "see" },
 			],
 		},
-	});
-
-	const md = docNodeToMarkdown(node as any, "Tagged");
-	assertStringIncludes(md, "### Tags");
-	assertStringIncludes(md, "@intent");
-	assertStringIncludes(md, "Testing");
-	assertStringIncludes(md, "@decision foo");
-	assertStringIncludes(md, "bar");
+		def: { params: [] },
+	}));
+	assertStringIncludes(md, "- **@param x** – The input.");
+	assertStringIncludes(md, "- **@see**\n");
 });
 
-Deno.test("constructors: renders constructor signatures", () => {
-	const node = makeNode({
-		def: {
-			constructors: [
-				{
-					params: [
-						{
-							name: "x",
-							optional: false,
-							tsType: { repr: "number" },
-						},
-						{
-							name: "y",
-							optional: true,
-							tsType: { repr: "string" },
-						},
-					],
-					jsDoc: { doc: "Builds a thing." },
-				},
-			],
+Deno.test("renderApi: filters files, sorts, skips global block", () => {
+	const doc = {
+		version: 1,
+		nodes: {
+			"file:///p/src/b.ts": {
+				symbols: [
+					sym("zeta", { kind: "variable", def: { kind: "const" } }),
+					sym("global", {
+						kind: "namespace",
+						def: { elements: [{ name: "G" }] },
+					}),
+					sym("alpha", { kind: "variable", def: { kind: "const" } }),
+				],
+			},
+			"file:///p/src/a.test.ts": {
+				symbols: [sym("ignored", { kind: "variable" })],
+			},
+			"file:///p/src/_meta/gen_docs.ts": {
+				symbols: [sym("ignored", { kind: "variable" })],
+			},
 		},
+	};
+
+	const { markdown, count } = renderApi(doc as any, {
+		include: (p) =>
+			p.endsWith(".ts") && !p.includes("/_meta/") &&
+			!p.includes(".test."),
+		label: (url) => new URL(url).pathname.replace("/p/", ""),
 	});
 
-	const md = docNodeToMarkdown(node as any, "Point");
-	assertStringIncludes(md, "### Constructors");
-	assertStringIncludes(md, "`Point(x: number, y?: string)`");
-	assertStringIncludes(md, "Builds a thing.");
-});
-
-Deno.test("properties: renders properties list", () => {
-	const node = makeNode({
-		def: {
-			properties: [
-				{
-					name: "foo",
-					tsType: { repr: "string" },
-					jsDoc: { doc: "Foo value." },
-				},
-				{
-					name: "bar",
-					tsType: { repr: "number" },
-					jsDoc: { doc: "Bar value." },
-				},
-			],
-		},
-	});
-
-	const md = docNodeToMarkdown(node as any, "Props");
-	assertStringIncludes(md, "### Properties");
-	assertStringIncludes(md, "**foo**: `string` – Foo value.");
-	assertStringIncludes(md, "**bar**: `number` – Bar value.");
-});
-
-Deno.test("methods: renders methods with params and return types", () => {
-	const node = makeNode({
-		def: {
-			methods: [
-				{
-					name: "doThing",
-					functionDef: {
-						params: [
-							{
-								name: "x",
-								optional: false,
-								tsType: { repr: "number" },
-							},
-						],
-						returnType: { repr: "boolean" },
-					},
-					jsDoc: { doc: "Does a thing." },
-				},
-			],
-		},
-	});
-
-	const md = docNodeToMarkdown(node as any, "Worker");
-	assertStringIncludes(md, "### Methods");
-	assertStringIncludes(md, "**doThing()**`: boolean`");
-	assertStringIncludes(md, "Does a thing.");
-});
-
-Deno.test("integration: full node with all sections", () => {
-	const node = makeNode({
-		kind: "class",
-		jsDoc: {
-			doc: "A full-featured test class.",
-			tags: [{ kind: "intent", name: "", value: "Integration test" }],
-		},
-		def: {
-			constructors: [
-				{
-					params: [],
-					jsDoc: { doc: "Creates an instance." },
-				},
-			],
-			properties: [
-				{
-					name: "value",
-					tsType: { repr: "number" },
-					jsDoc: { doc: "Stored value." },
-				},
-			],
-			methods: [
-				{
-					name: "getValue",
-					functionDef: {
-						params: [],
-						returnType: { repr: "number" },
-					},
-					jsDoc: { doc: "Returns the value." },
-				},
-			],
-		},
-	});
-
-	const md = docNodeToMarkdown(node as any, "FullClass");
-
-	// Check ordering and presence
-	assertStringIncludes(md, "## FullClass (class)");
-	assertStringIncludes(md, "A full-featured test class.");
-	assertStringIncludes(md, "### Tags");
-	assertStringIncludes(md, "Integration test");
-	assertStringIncludes(md, "### Constructors");
-	assertStringIncludes(md, "Creates an instance.");
-	assertStringIncludes(md, "### Properties");
-	assertStringIncludes(md, "Stored value.");
-	assertStringIncludes(md, "### Methods");
-	assertStringIncludes(md, "Returns the value.");
-});
-
-Deno.test("minimal node: only header appears", () => {
-	const node = makeNode({});
-	const md = docNodeToMarkdown(node as any, "Bare");
-
-	assertStringIncludes(md, "## Bare (module)");
-	// Should not contain any section headers
-	assertEquals(md.includes("###"), false);
+	assertEquals(count, 2);
+	assertStringIncludes(markdown, "## src/b.ts");
+	assertEquals(markdown.includes("a.test.ts"), false);
+	assertEquals(markdown.includes("ignored"), false);
+	assertEquals(markdown.includes("global"), false);
+	const first = markdown.indexOf("### alpha");
+	const second = markdown.indexOf("### zeta");
+	assertEquals(first >= 0 && first < second, true);
 });
