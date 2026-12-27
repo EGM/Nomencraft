@@ -47,7 +47,7 @@ export class ShowData extends BaseComponent {
 		super("ShowData");
 	}
 
-	override async process(
+	override process(
 		input: InputMap,
 	): Promise<Result<InputMap, OutputMap>> {
 		this.started();
@@ -62,10 +62,14 @@ export class ShowData extends BaseComponent {
 			input.set("showData", showData);
 
 			this.finished();
-			return { success: true, value: input };
+			return Promise.resolve({ success: true, value: input });
 		} catch (err) {
 			this.emitError({ failed: this.name, error: err });
-			return { success: false, input, error: String(err) };
+			return Promise.resolve({
+				success: false,
+				input,
+				error: String(err),
+			});
 		}
 	}
 }

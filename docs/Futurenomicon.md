@@ -728,7 +728,7 @@ string-only variables, and silent failure on missing variables.
 
 ## 🜁 Chapter: The Pattern DSL (Require, Any, Forbid)
 
-*Opened November 29, 2026. Revised December 27, 2026: the v2 draft now matches the settled match rule in `PatternMatching.md`.*
+*Opened November 29, 2026. Revised December 27, 2026: the v2 draft now matches the settled match rule in `PatternMatching.md`. Implemented in Step 8: v2 is the only format, and `src/core/patternEngine.ts` is the one matcher.*
 
 > Stale wording in earlier notes: `optional`, an explicit order key, and
 > `weekday` as a match test. The settled draft uses `require`, `any`,
@@ -938,10 +938,9 @@ as `(X)`.
 - **Resolved for matching:** a closure calendar is not needed to pick a pattern,
   because weekday is not a match gate. It could still help naming if a holiday
   changes the output name.
-- Do `code` and `type_word` survive templating, or does `name:` absorb them entirely?
-- Should sections be file-local, or shared through the `%APPDATA%\Nomencraft` config?
-- Does the per-facility split happen via `lab`/`plant` variables, or via separate
-  pattern files selected by prefix (`-p wwtp2_*`) ?
+- **Resolved (Step 6):** `code` and `type_word` survive. Patterns may add `excel:` and `pdf:` templates with `{{date}}`, `{{code}}`, `{{type_word}}`, `{{lab}}`, `{{plant}}` and `{{job}}`. Without a template the built-in name is used. `name:` stays the human label.
+- **Resolved (Step 8):** no `sections` helper for now. Items are written out in each file. If a helper returns, it expands to items and is file-local.
+- **Resolved (Step 6 and Step 8):** both. `lab` and `plant` are template variables, with built-in defaults `EF` and `WWTP1`. Plants are separated by pattern files chosen with `-p wwtp2_*` or a prefix.
 
 No rush. A bad DSL is worse than YAML with six keys.
 

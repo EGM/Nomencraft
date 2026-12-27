@@ -1,3 +1,4 @@
+// Experimental docs generator: a sketch with todo stubs. See docs/PLAN.md, later goals.
 import {
 	Declaration,
 	DeclarationFunction,

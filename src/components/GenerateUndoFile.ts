@@ -25,7 +25,7 @@ export class GenerateUndoFile extends BaseComponent {
 		super("GenerateUndoFile");
 	}
 
-	override async process(
+	override process(
 		input: InputMap,
 	): Promise<Result<InputMap, OutputMap>> {
 		this.started();
@@ -77,10 +77,14 @@ export class GenerateUndoFile extends BaseComponent {
 			input.set("undoEntries", undoEntries);
 
 			this.finished();
-			return { success: true, value: input };
+			return Promise.resolve({ success: true, value: input });
 		} catch (err) {
 			this.emitError({ failed: this.name, error: err });
-			return { success: false, input, error: String(err) };
+			return Promise.resolve({
+				success: false,
+				input,
+				error: String(err),
+			});
 		}
 	}
 }

@@ -48,6 +48,106 @@ Nomencraft began as a general‑purpose, pattern‑powered renaming tool — the
 Then it took a detour into handling a very specific set of lab files ⚗️ with very specific chaos.  
 Right now, that’s the proving ground. After that? We’ll see where the craft leads. 🐾
 
+## Getting started
+
+### 1. Install Deno
+
+Install Deno 2.9.x. The CI workflow uses `v2.9.x`. Check it with `deno --version`.
+
+### 2. Install the tool
+
+From the project root:
+
+```sh
+deno task install:local
+```
+
+This installs the `nomencraft` command. Run `deno task check` to check the code first: format, lint and tests.
+
+### 3. Add patterns
+
+Patterns live in the OS config folder, under `Nomencraft/patterns` (`%APPDATA%\Nomencraft\patterns` on Windows). Add the example files:
+
+```sh
+nomencraft pattern -a examples/patterns.yaml
+nomencraft pattern -a examples/outfall.yaml
+nomencraft pattern -a examples/screwpress.yaml
+```
+
+`-p <name>` picks one pattern file, like `-p patterns`. `-p "*"` loads every pattern file. `nomencraft pattern -l` lists them.
+
+### 4. Do a dry run
+
+A run is a dry run by default. It reads the files and prints the names it would make, but it touches nothing on disk. It reads pairs from one folder: `*_FLPivot.xlsx` files and `*UDS Level 2 Report Final Report.pdf` files.
+
+```sh
+nomencraft -p patterns examples/source
+```
+
+Real output:
+
+```text
+[2026-12-27 08:36] [INFO ] Starting service execution { component: 'ControllerService' }
+[2026-12-27 08:36] [WARN ] [...src\utils\logger.ts:70] "No matching PDF for Job ID: 762-8695-1" { component: 'ControllerService' }
+[2026-12-27 08:36] [INFO ] "DRY-RUN 762-8695-1_FLPivot.xlsx -> 2026-03-04 (D) Lab Report EF WWTP1.xlsx" { component: 'ControllerService' }
+[2026-12-27 08:36] [INFO ] "Dry-run mode: 1 file operations simulated, 0 Unknown (X) pair(s) left in place" { component: 'ControllerService' }
+[2026-12-27 08:36] [INFO ] Service execution completed { component: 'ControllerService' }
+```
+
+The log path is shortened here. The job has no PDF, so the run warns about that.
+
+Jobs that match no pattern, and jobs where two patterns tie for the top score, are marked `Unknown (X)`. In a dry run they stay in the input folder. In a real run they are renamed in place in the input folder, and are not copied or moved. If an in-place rename fails, the error names the file and no files are changed.
+
+### 5. Check and lint patterns
+
+Pattern files use version 2: a `version: 2` line and a `patterns:` list. Each pattern matches by content, not by list order. See `examples/` and `schemas/patterns.schema.json`.
+
+```sh
+nomencraft pattern -v patterns
+nomencraft pattern -L "*"
+```
+
+`-v <name>` checks one file against the v2 rules. It names the file, the pattern and the key that is wrong. `-L <name>` (or `-L "*"` for every file) also reports duplicate names across files, rules that can never fit or never win, rules that always tie, and notes about pairs that can both fit one job. Lint never edits a file.
+
+A pattern has `require` (all items must be present), `any` (at least one item must be present) and `forbid` (no item may be present). An item is a `parameter` and its `sites`; `parameter: "*"` means any parameter at those sites. A job fits a pattern when all `require` items are there, at least one `any` item is there (if `any` is given), and no `forbid` item is there. The fitting pattern with the highest score wins, where the score is the number of its declared `require` and `any` items that the job holds. A tie becomes `(X)`. Extra measurements do not stop a pattern from fitting.
+
+A pattern may also give `excel:` and `pdf:` name templates. Variables are `{{date}}`, `{{code}}`, `{{type_word}}`, `{{lab}}`, `{{plant}}` and `{{job}}`. A missing or unknown variable is an error. Without a template the built-in names are used.
+
+### Copy and move
+
+`--copy` and `--move` write into an output folder. You must give it with `-o <path>`, and the folder must already exist. Nomencraft does not create folders.
+
+```sh
+nomencraft -p "*" -c -o <existing-output-folder> <input-folder>
+nomencraft -p "*" -m -o <existing-output-folder> <input-folder>
+```
+
+`--copy` keeps the input files. `--move` moves them. A real run writes an `undo.json` into `Nomencraft/whoops`.
+
+### Undo a run
+
+`nomencraft undo` reads the last `undo.json`. It is a dry run by default: it shows what would happen and changes nothing.
+
+```sh
+nomencraft undo
+nomencraft undo --yes
+```
+
+`--yes` applies the undo. Move entries put files back. Delete entries (from `--copy`) remove the copies, but only when the copy and the original both still exist. If any file is missing or a destination is occupied, undo stops and names the problem without changing any file. After a real undo the file is renamed to `undo.done.json`, so a second undo fails cleanly with `No undo file found`.
+
+### Named folders with `@name`
+
+Store a folder path under a short name:
+
+```sh
+nomencraft config set out .
+nomencraft config get out
+nomencraft config list
+nomencraft -p "*" -c -o @out <input-folder>
+```
+
+Values live in `Nomencraft/config.yaml`. An unknown `@name` fails with a message that names it. A plain `-o <path>` still works as before.
+
 ## Features  
 
 - ⚙️ Pattern‑driven renaming with predictable results  
@@ -59,6 +159,8 @@ Right now, that’s the proving ground. After that? We’ll see where the craft 
 
 Early development. Foundations first, fancy stuff later.  
 (But yes, the badges are already here. Priorities. 😉)
+
+The docs generator in `src/_meta` is experimental: a sketch with `todo` stubs. It sits on the later list until the near goals are done.
 
 ## License  
 
