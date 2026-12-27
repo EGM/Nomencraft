@@ -246,15 +246,12 @@ export function generateNames(
 	let newExcelName: string;
 	if (pattern.excel) {
 		newExcelName = renderTemplate(pattern.excel, values);
-	} else if (pattern.code === "X") {
-		// An Unknown (X) job has no type word, so two such reports on the same
-		// day would claim one destination; the job suffix keeps them apart,
-		// the same way the PDF name already ends in J<suffix>.
+	} else {
+		// Every job keeps its job suffix, the same way the PDF name does.
+		// Two jobs of one type on one day (for example two TSS jobs) then get
+		// different destinations and never collide.
 		newExcelName =
 			`${dateStr} (${pattern.code}) Lab Report ${lab} ${plant} J${jobSuffix}.xlsx`;
-	} else {
-		newExcelName =
-			`${dateStr} (${pattern.code}) Lab Report ${lab} ${plant}.xlsx`;
 	}
 
 	let newPdfName: string | undefined = undefined;

@@ -89,7 +89,7 @@ Real output:
 ```text
 [2026-12-27 08:36] [INFO ] Starting service execution { component: 'ControllerService' }
 [2026-12-27 08:36] [WARN ] [...src\utils\logger.ts:70] "No matching PDF for Job ID: 762-8695-1" { component: 'ControllerService' }
-[2026-12-27 08:36] [INFO ] "DRY-RUN 762-8695-1_FLPivot.xlsx -> 2026-03-04 (D) Lab Report EF WWTP1.xlsx" { component: 'ControllerService' }
+[2026-12-27 08:36] [INFO ] "DRY-RUN 762-8695-1_FLPivot.xlsx -> 2026-03-04 (D) Lab Report EF WWTP1 J8695-1.xlsx" { component: 'ControllerService' }
 [2026-12-27 08:36] [INFO ] "Dry-run mode: 1 file operations simulated, 0 Unknown (X) pair(s) left in place" { component: 'ControllerService' }
 [2026-12-27 08:36] [INFO ] Service execution completed { component: 'ControllerService' }
 ```

@@ -12,12 +12,17 @@ import type {
 	InputMap,
 	NamedFile,
 	OutputMap,
+	ParsedData,
 	Result,
 } from "../core/types.ts";
 import {
 	parsePatternDocument,
 	readPatternFile,
 } from "../utils/validPattern.ts";
+import {
+	describeDuplicate,
+	findDuplicateSubmissions,
+} from "../core/duplicateCheck.ts";
 
 /**
  * @description Applies naming patterns to parsed job data and generates standardized filenames.
@@ -91,6 +96,16 @@ export class GenerateNames extends BaseComponent {
 			}
 
 			this.emitDebug(`Loaded ${patterns.length} patterns`);
+
+			// Two jobs with one analyte at one site, sampled close in time: warn
+			// so the user can check. The cause is not assumed.
+			for (
+				const hit of findDuplicateSubmissions(
+					parsedList as ParsedData[],
+				)
+			) {
+				this.emitWarning(describeDuplicate(hit));
+			}
 
 			const allNamedFiles: NamedFile[] = [];
 

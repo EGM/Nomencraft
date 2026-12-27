@@ -4,6 +4,10 @@ Shorter ideas that don't require pages of documentation, notes, rituals, and/or 
 
 ## In Progress
 
+## Pinned
+
+- [ ] Two jobs 11 minutes apart. `670-106800-1_FLPivot.xlsx` and `670-106797-1_FLPivot.xlsx` both hold TSS at EFA-2, sampled 12/12/2026 09:49 and 10:00. Cause is not proven. Do not assume a double submission or a resample. Facts to find: who ordered each job, why two jobs exist, and what the lab received. Until then the tool only warns (`findDuplicateSubmissions`, 60-minute window).
+
 ## Complete
 
 - [x] Step 0 — clean workshop. Surprise: three old `(X)` jobs were real screwpress jobs; they match once `outfall.yaml` and `screwpress.yaml` also load (`-p "*"`).

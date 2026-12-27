@@ -180,7 +180,7 @@ Deno.test("patternEngine: built-in names stay the same", () => {
 	const named = generateNames(job, daily, pair);
 	assertEquals(
 		named.newExcelName,
-		"2026-03-04 (D) Lab Report EF WWTP1.xlsx",
+		"2026-03-04 (D) Lab Report EF WWTP1 J8695-1.xlsx",
 	);
 	assertEquals(named.newPdfName, "2026-03-04 Lab EF Wed J8695-1.pdf");
 	assertEquals(named.typeWord, "Daily");
@@ -202,7 +202,7 @@ Deno.test("patternEngine: quarter rewrites type_word in record and names", () =>
 	assertEquals(named.typeWord, "Q3 MW");
 	assertEquals(
 		named.newExcelName,
-		"2026-08-06 (Q) Lab Report EF WWTP1.xlsx",
+		"2026-08-06 (Q) Lab Report EF WWTP1 J8695-1.xlsx",
 	);
 	assertEquals(named.newPdfName, "2026-08-06 Lab EF Q3 J8695-1.pdf");
 });

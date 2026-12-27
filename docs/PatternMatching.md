@@ -193,8 +193,9 @@ and rules that can never win.
 
 Without a template, the built-in names are used:
 
-- Excel: `<date> (<code>) Lab Report EF WWTP1.xlsx`. For `(X)`, the job
-  suffix is added so two same-day unknowns do not collide.
+- Excel: `<date> (<code>) Lab Report EF WWTP1 J<job>.xlsx`. The job
+  suffix keeps two jobs of one type on the same day apart, for example two
+  TSS jobs on one date. They get different destinations and do not collide.
 - PDF: `<date> Lab EF <middle> J<job>.pdf`. `<middle>` is the short
   weekday for codes `D` and `S`, `Q1`..`Q4` for code `Q`, and `type_word`
   for other codes.
@@ -210,7 +211,23 @@ of the sample date before templates are filled.
 
 ---
 
-## 6. Quirks found while writing the first version
+## 6. Possible duplicate submissions
+
+A job name is not proof that two files are two real samples. Two jobs can
+hold the same parameter at the same site, sampled minutes apart. Why such a pair exists is an open question; the check does not guess a
+cause.
+
+`findDuplicateSubmissions` in `src/core/duplicateCheck.ts` compares every
+pair of jobs. It reports a hit when the normalized site and parameter are
+the same and the sample times are at most 60 minutes apart. The check runs
+in `GenerateNames` and prints one warning per hit. It lists the parameter,
+the site, both times, both job numbers and the time between them. The run
+continues: the jobs still get their own names, with the `J<job>` suffix.
+
+A job is never compared with itself. A hit is a warning, not a verdict.
+The user checks the jobs and decides if one is extra.
+
+## 7. Quirks found while writing the first version
 
 Fixed in v2:
 
