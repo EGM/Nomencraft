@@ -68,7 +68,7 @@ Deno.test("FileService: move succeeds and file is moved", async () => {
 	const fs = new FileService(options);
 	const result: Result<InputMap, OutputMap> = await fs.run();
 
-	assertEquals(result.success, true);
+	assert(result.success);
 
 	const fsResults = result.value.get("fsResults");
 	assert(Array.isArray(fsResults));
@@ -108,7 +108,7 @@ Deno.test("FileService: copy succeeds and original remains", async () => {
 	const fs = new FileService(options);
 	const result: Result<InputMap, OutputMap> = await fs.run();
 
-	assertEquals(result.success, true);
+	assert(result.success);
 
 	const fsResults = result.value.get("fsResults");
 	assert(Array.isArray(fsResults));

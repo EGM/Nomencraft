@@ -49,6 +49,11 @@ class ConfigDir {
 		);
 	}
 
+	/** Path to the user config file that holds `@name` path values. */
+	get configFile(): string {
+		return join(this.config, "config.yaml");
+	}
+
 	/**
 	 * @description Initializes the config and pattern directories, creating them if necessary.
 	 */
@@ -64,8 +69,7 @@ class ConfigDir {
 	}
 }
 
-// The real singleton used by the CLI
-/** todo */
+// The real singleton used by the CLI. Call `await configDir.init()` first.
 export const configDir = new ConfigDir();
 
 /**

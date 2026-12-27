@@ -1,119 +1,117 @@
 # yaml-language-server: $schema=../schemas/patterns.schema.json
 # patterns.yaml
-# Plant rules for identifying sample types and generating filenames.
+# Plant rules for identifying sample types and generating filenames (v2).
 # Outfall rules live in outfall.yaml; screwpress and sludge rules live in
 # screwpress.yaml. Load all three with: -p "*"
 #
-# "Daily" and "Weekend" are named after the lab's pickup schedule, not the sample:
-# nobody collects at weekends, so a Saturday job is still a Daily report, filed as
-# (S). Holidays are the exception - when the lab is closed a weekday lands in the
-# Weekend bucket, which the weekday filter below cannot see. Fix those three to
-# five jobs a year by hand.
+# List order does not matter. A job picks the fitting pattern with the highest
+# score (its declared items the job holds). A tie becomes Unknown (X).
+# Daily needs all three of its items, so a full daily job scores 3 against 1
+# for Weekend and wins without help from order. A weekend job has only solids,
+# so Daily does not fit and Weekend wins alone.
+#
+# Holidays: when the lab is closed, a weekday job can look like a weekend job.
+# Fix those few jobs a year by hand.
 
-- name: "Daily"
-  code: "D"
-  type_word: "Daily"
-  triggers:
-    - parameter: "Coliform, Fecal"
-      sites: ["EFA-2"]
-    - parameter: "Carbonaceous Biochemical Oxygen Demand"
-      sites: ["EFA-2"]
-  date_format: "day_of_week"
+version: 2
 
-- name: "Weekend"
-  code: "S"
-  type_word: "Daily"
-  triggers:
-    - parameter: "Total Suspended Solids"
-      sites: ["EFA-2"]
-  date_format: "day_of_week"
+patterns:
+  - name: Daily
+    code: D
+    type_word: Daily
+    require:
+      - parameter: Total Suspended Solids
+        sites: [EFA-2]
+      - parameter: Carbonaceous Biochemical Oxygen Demand
+        sites: [EFA-2]
+      - parameter: "Coliform, Fecal"
+        sites: [EFA-2]
+    date_format: day_of_week
 
-- name: "Daily"
-  code: "D"
-  type_word: "Daily"
-  triggers:
-    - parameter: "Coliform, Fecal"
-      sites: ["EFA-2"]
-    - parameter: "Carbonaceous Biochemical Oxygen Demand"
-      sites: ["EFA-2"]
-  date_format: "day_of_week"
+  - name: Weekend
+    code: S
+    type_word: Daily
+    require:
+      - parameter: Total Suspended Solids
+        sites: [EFA-2]
+    date_format: day_of_week
 
-- name: "Weekly"
-  code: "W"
-  type_word: "Weekly"
-  triggers:
-    - parameter: "Total Suspended Solids"
-      sites: ["INF-1", "EFA-1"]
-    - parameter: "Coliform, Fecal"
-      sites: ["EFA-1 CCC #1", "EFA-1 CCC #2"]
-    - parameter: "Carbonaceous Biochemical Oxygen Demand"
-      sites: ["INF-1"]
-  date_format: "fixed"
+  - name: Weekly
+    code: W
+    type_word: Weekly
+    any:
+      - parameter: Total Suspended Solids
+        sites: [INF-1, EFA-1]
+      - parameter: "Coliform, Fecal"
+        sites: ["EFA-1 CCC #1", "EFA-1 CCC #2"]
+      - parameter: Carbonaceous Biochemical Oxygen Demand
+        sites: [INF-1]
+    date_format: fixed
 
-- name: "MLVSS"
-  code: "V"
-  type_word: "MLVSS"
-  triggers:
-    - parameter: "Total Suspended Solids"
-      sites: ["Ditch #3", "Ditch #4", "Ditch #5"]
-    - parameter: "Total Volatile Suspended Solids"
-      sites: ["Ditch #3", "Ditch #4", "Ditch #5"]
-  date_format: "fixed"
+  - name: MLVSS
+    code: V
+    type_word: MLVSS
+    any:
+      - parameter: Total Suspended Solids
+        sites: ["Ditch #3", "Ditch #4", "Ditch #5"]
+      - parameter: Total Volatile Suspended Solids
+        sites: ["Ditch #3", "Ditch #4", "Ditch #5"]
+    date_format: fixed
 
-- name: "Monthly"
-  code: "M"
-  type_word: "Monthly"
-  triggers:
-    - parameter: "Total Dissolved Solids"
-      sites: ["EFA-1"]
-    - parameter: "Ammonia (as N)"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrogen, Kjeldahl"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Orthophosphate as P, Dissolved"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Total Phosphorus as P"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrogen, Organic"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrogen, Total"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrate as N"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrate Nitrite as N"
-      sites: ["INF-1", "EFA-2"]
-    - parameter: "Nitrite as N"
-      sites: ["INF-1", "EFA-2"]
-  date_format: "fixed"
+  - name: Monthly
+    code: M
+    type_word: Monthly
+    any:
+      - parameter: Total Dissolved Solids
+        sites: [EFA-1]
+      - parameter: Ammonia (as N)
+        sites: [INF-1, EFA-2]
+      - parameter: "Nitrogen, Kjeldahl"
+        sites: [INF-1, EFA-2]
+      - parameter: "Orthophosphate as P, Dissolved"
+        sites: [INF-1, EFA-2]
+      - parameter: Total Phosphorus as P
+        sites: [INF-1, EFA-2]
+      - parameter: "Nitrogen, Organic"
+        sites: [INF-1, EFA-2]
+      - parameter: "Nitrogen, Total"
+        sites: [INF-1, EFA-2]
+      - parameter: Nitrate as N
+        sites: [INF-1, EFA-2]
+      - parameter: Nitrate Nitrite as N
+        sites: [INF-1, EFA-2]
+      - parameter: Nitrite as N
+        sites: [INF-1, EFA-2]
+    date_format: fixed
 
-- name: "Quarterly"
-  code: "Q"
-  type_word: "Q1 MW" # Base word, engine will update Q1->Q4
-  triggers:
-    - parameter: "Total Dissolved Solids"
-      sites: ["MWC-15", "MWC-16", "MWC-3", "MWC-5", "MWC-7", "MWC-9", "MWC-14"]
-    - parameter: "Chloride"
-      sites: ["MWC-15", "MWC-16", "MWC-3", "MWC-5", "MWC-7", "MWC-9", "MWC-14"]
-    - parameter: "Nitrate as N"
-      sites: ["MWC-15", "MWC-16", "MWC-3", "MWC-5", "MWC-7", "MWC-9", "MWC-14"]
-  date_format: "quarter"
+  - name: Quarterly
+    code: Q
+    type_word: Q1 MW
+    any:
+      - parameter: Total Dissolved Solids
+        sites: [MWC-15, MWC-16, MWC-3, MWC-5, MWC-7, MWC-9, MWC-14]
+      - parameter: Chloride
+        sites: [MWC-15, MWC-16, MWC-3, MWC-5, MWC-7, MWC-9, MWC-14]
+      - parameter: Nitrate as N
+        sites: [MWC-15, MWC-16, MWC-3, MWC-5, MWC-7, MWC-9, MWC-14]
+    date_format: quarter
 
-- name: "Annual"
-  code: "A"
-  type_word: "Annual DW"
-  triggers:
-    - parameter: "1,1,1-Trichloroethane"
-      sites: ["RWS-A"]
-    - parameter: "Benzene"
-      sites: ["RWS-A"]
-  date_format: "fixed"
+  - name: Annual
+    code: A
+    type_word: Annual DW
+    any:
+      - parameter: "1,1,1-Trichloroethane"
+        sites: [RWS-A]
+      - parameter: Benzene
+        sites: [RWS-A]
+    date_format: fixed
 
-- name: "SanitarySewerOverflow"
-  code: "SSO"
-  type_word: "SSO"
-  triggers:
-    - parameter: "Carbonaceous Biochemical Oxygen Demand"
-      sites: ["Upstream", "Point of Entry", "Downstream"]
-    - parameter: "Coliform, Fecal"
-      sites: ["Upstream", "Point of Entry", "Downstream"]
-  date_format: "fixed"
+  - name: SanitarySewerOverflow
+    code: SSO
+    type_word: SSO
+    any:
+      - parameter: Carbonaceous Biochemical Oxygen Demand
+        sites: [Upstream, Point of Entry, Downstream]
+      - parameter: "Coliform, Fecal"
+        sites: [Upstream, Point of Entry, Downstream]
+    date_format: fixed

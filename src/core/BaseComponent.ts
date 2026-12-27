@@ -1,5 +1,5 @@
 // src/core/BaseComponent.ts
-import { InputMap, OutputMap, Result } from "./types.ts";
+import type { InputMap, OutputMap, Result } from "./types.ts";
 
 /**
  * @name BaseComponent
@@ -57,6 +57,20 @@ export abstract class BaseComponent extends EventTarget {
 	protected emitDebug(detail: unknown) {
 		this.dispatchEvent(
 			new CustomEvent("debug", { detail }),
+		);
+	}
+
+	/**
+	 * @name emitInfo
+	 * @method
+	 * @param {unknown} detail
+	 * @access protected
+	 * @description Emits an `"info"` event with the provided detail payload.
+	 * @intent Lets a component report normal, user-visible progress without using warnings.
+	 */
+	protected emitInfo(detail: unknown) {
+		this.dispatchEvent(
+			new CustomEvent("info", { detail }),
 		);
 	}
 

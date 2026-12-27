@@ -1,114 +1,103 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Nomencraft pattern file",
-  "description": "The runtime pattern file loaded by `nomencraft -p <name>`. It is an ordered list: patterns are tried top to bottom and the first match wins, so put the narrower pattern first (the Weekend rule above Daily, for example). Trigger parameters are matched case-insensitively against the whole parameter column, and sites are compared after canonicalization.",
-  "type": "array",
-  "minItems": 1,
-  "items": {
-    "$ref": "#/definitions/pattern"
+  "title": "Nomencraft pattern file (v2)",
+  "description": "The runtime pattern file loaded by `nomencraft -p <name>`. v1 lists are retired. A v2 file has `version: 2` and a `patterns:` list. A job fits a pattern when every `require` item is present, at least one `any` item is present (if `any` is given), and no `forbid` item is present. Score is the number of distinct declared `require` and `any` items the job holds. The highest score wins; a tie becomes type (X). List order is cosmetic. Unknown keys are errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "patterns"],
+  "properties": {
+    "version": {
+      "const": 2,
+      "description": "Pattern file format version. Must be 2."
+    },
+    "patterns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/pattern" }
+    }
   },
   "definitions": {
     "pattern": {
       "title": "Pattern",
       "type": "object",
       "additionalProperties": false,
-      "$comment": "Strict on purpose. The engine ignores keys it does not know, so a typo such as `weekday:` instead of `weekdays:` would silently apply the pattern to every day of the week.",
-      "required": [
-        "name",
-        "code",
-        "type_word",
-        "triggers",
-        "date_format"
+      "required": ["name", "code", "type_word", "date_format"],
+      "anyOf": [
+        { "required": ["require"] },
+        { "required": ["any"] }
       ],
       "properties": {
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "Human-readable identifier. Shows up in logs and in the `reason` field of the report. Must be unique across all loaded pattern files; when two files define the same name, the first one wins and a warning is emitted."
+          "description": "Human-readable identifier. Shows up in logs and in the `reason` field of the report. Must be unique across all loaded pattern files."
         },
         "code": {
           "type": "string",
           "minLength": 1,
           "pattern": "^\\S+$",
-          "description": "Short type code, written into the Excel filename as `2026-04-22 (D) Lab Report ...`. No whitespace allowed. It also decides the PDF middle part for D and S (weekday) and Q (quarter).",
-          "examples": [
-            "D",
-            "S",
-            "W",
-            "M",
-            "Q",
-            "A",
-            "V",
-            "PQ",
-            "PS"
-          ]
+          "description": "Short type code, written into the Excel filename as `2026-04-22 (D) Lab Report ...`. No whitespace allowed. It also decides the built-in PDF middle part for D and S (weekday) and Q (quarter).",
+          "examples": ["D", "S", "W", "M", "Q", "A", "V", "PQ", "PS"]
         },
         "type_word": {
           "type": "string",
           "minLength": 1,
           "description": "The long name used in PDF filenames and in the `typeWord` column, e.g. `Screwpress % Solids`. Leave room for the quarter suffix when `date_format` is `quarter` (write `Q1 MW`, the engine rewrites Q1..Q4)."
         },
-        "triggers": {
+        "require": {
           "type": "array",
           "minItems": 1,
-          "description": "Any one matching trigger is enough for the pattern to apply. An empty list can never match, so it is rejected here rather than silently producing Unknown (X) rows.",
-          "items": {
-            "$ref": "#/definitions/trigger"
-          }
+          "description": "Every listed item must be present. Extra measurements do not stop the pattern from fitting.",
+          "items": { "$ref": "#/definitions/item" }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "description": "At least one listed item must be present.",
+          "items": { "$ref": "#/definitions/item" }
+        },
+        "forbid": {
+          "type": "array",
+          "minItems": 1,
+          "description": "No listed item may be present.",
+          "items": { "$ref": "#/definitions/item" }
         },
         "date_format": {
-          "enum": [
-            "day_of_week",
-            "fixed",
-            "quarter"
-          ],
-          "description": "How the sample date is used in the generated names. `day_of_week` and `fixed` leave `type_word` alone (a weekday only reaches PDF names for codes D and S). `quarter` replaces the type word with `Q1 MW`..`Q4 MW` derived from the sample month.",
-          "markdownEnumDescriptions": [
-            "The type normally follows the lab's pickup schedule; codes D and S put the short weekday into the PDF name.",
-            "Use `type_word` verbatim, e.g. `Weekly`, `Screwpress % Solids`.",
-            "Derive Q1..Q4 from the sample date for both the PDF name and the `typeWord` column."
-          ]
+          "enum": ["day_of_week", "fixed", "quarter"],
+          "description": "How the sample date is used in the generated names. `day_of_week` and `fixed` leave `type_word` alone (a weekday only reaches built-in PDF names for codes D and S). `quarter` replaces the type word with `Q1 MW`..`Q4 MW` derived from the sample month."
+        },
+        "excel": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional Excel name template with `{{...}}` parts. Allowed variables: date, code, type_word, lab, plant, job. A missing or unknown variable is an error. Without a template the built-in name is used."
+        },
+        "pdf": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional PDF name template with `{{...}}` parts. Allowed variables: date, code, type_word, lab, plant, job. Without a template the built-in name is used."
         }
       }
     },
-    "trigger": {
-      "title": "Trigger",
-      "description": "A pattern applies when any one of its triggers matches: the job must contain a sample at one of `sites` that carries a measurement named `parameter`.",
+    "item": {
+      "title": "Item",
+      "description": "A pattern item: a measurement name at one or more sites. `parameter: \"*\"` means any parameter at those sites and scores 1 when any measurement is present. Only the full value `\"*\"` is a wildcard.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "parameter",
-        "sites"
-      ],
+      "required": ["parameter", "sites"],
       "properties": {
         "parameter": {
           "type": "string",
           "minLength": 1,
-          "description": "Measurement name to look for, compared case-insensitively against the whole parameter value from the worksheet. Spelling here must match the lab's wording (commas, `(as N)` and all).",
-          "examples": [
-            "Total Suspended Solids",
-            "Coliform, Fecal"
-          ]
+          "description": "Measurement name to look for, compared after normalization: case ignored, ends trimmed, repeated spaces collapsed. Spelling must match the lab's wording (commas, `(as N)` and all). `\"*\"` is the site wildcard.",
+          "examples": ["Total Suspended Solids", "Coliform, Fecal", "*"]
         },
         "sites": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Sites where that measurement counts. Compared after canonicalization, so case, spacing and punctuation differences do not matter. An empty list never matches.",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          },
-          "examples": [
-            [
-              "EFA-2"
-            ],
-            [
-              "Ditch #3",
-              "Ditch #4",
-              "Ditch #5"
-            ]
-          ]
+          "description": "Sites where that measurement counts. Compared after normalization and identifier canonicalization, so case, spacing and punctuation differences do not matter.",
+          "items": { "type": "string", "minLength": 1 },
+          "examples": [["EFA-2"], ["Ditch #3", "Ditch #4", "Ditch #5"]]
         }
       }
     }

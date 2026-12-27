@@ -135,7 +135,7 @@ passes. Each step ends with `deno task check` green (fmt, lint, tests).
 
 **Why:** You have been away. Know the floor is solid before you build.
 
-- Install Deno 2.7.x (CI pins `v2.7.12`).
+- Install Deno 2.9.x (CI pins `v2.9.x`).
 - From the project root run `deno task check`.
 - Fix whatever fails before anything else.
 - Make sure the patterns this project actually uses are copied into
@@ -306,13 +306,13 @@ and TODO.md reflects this plan's actual state.
 
 ## 5. Small running list
 
-- [ ] Step 0 — clean workshop
-- [ ] Step 1 — README getting started
-- [ ] Step 2 — real `pattern validate`
-- [ ] Step 3 — fix example patterns, add `pattern lint`
-- [ ] Step 4 — `nomencraft undo`
-- [ ] Step 5 — extract `patternEngine`
-- [ ] Step 6 — name templates in patterns
-- [ ] Step 7 — `config` and `@path` variables
-- [ ] Step 8 — Pattern DSL v2 decision
-- [ ] Step 9 — docs cleanup
+- [x] Step 0 — clean workshop
+- [x] Step 1 — README getting started
+- [x] Step 2 — real `pattern validate`
+- [x] Step 3 — fix example patterns, add `pattern lint`
+- [x] Step 4 — `nomencraft undo`
+- [x] Step 5 — extract `patternEngine`
+- [x] Step 6 — name templates in patterns
+- [x] Step 7 — `config` and `@path` variables
+- [x] Step 8 — Pattern DSL v2 decision
+- [x] Step 9 — docs cleanup

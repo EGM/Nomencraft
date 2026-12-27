@@ -3,11 +3,17 @@ import { basename, join } from "@std/path";
 import { BaseService } from "../core/BaseService.ts";
 import type { InputMap, OutputMap, Result } from "../core/types.ts";
 import { configDir } from "../utils/configDir.ts";
-import * as YAML from "@std/yaml";
 import { exists } from "@std/fs";
+import {
+	parsePatternDocument,
+	readPatternFile,
+	validatePatternFile,
+} from "../utils/validPattern.ts";
+import { resolvePatternFiles } from "../utils/resolvePatterns.ts";
+import { type LintedPattern, lintPatterns } from "../utils/patternLint.ts";
 
 export interface PatternServiceOptions {
-	action: "list" | "info" | "validate" | "add" | null;
+	action: "list" | "info" | "validate" | "lint" | "add" | null;
 	name?: string;
 	file?: string;
 	force: boolean;
@@ -37,6 +43,15 @@ export class PatternService extends BaseService {
 				if (!name) return this.fail("Missing pattern name", new Map());
 				return await this.validatePattern(name);
 
+			case "lint":
+				if (!name) {
+					return this.fail(
+						"Missing pattern name or glob for lint (use '*' for every file)",
+						new Map(),
+					);
+				}
+				return await this.lintPatternFiles(name);
+
 			case "add":
 				if (!file) return this.fail("Missing file path", new Map());
 				return await this.addPattern(file, force);
@@ -46,27 +61,45 @@ export class PatternService extends BaseService {
 		}
 	}
 
-	private async fileExists(path: string): Promise<boolean> {
-		try {
-			await Deno.stat(path);
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
 	private async findAllPatternFiles(name: string): Promise<string[]> {
 		const candidates = [`${name}.yaml`, `${name}.yml`, `${name}.json`];
 		const results: string[] = [];
 
 		for (const file of candidates) {
 			const full = join(this.patternsDir, file);
-			if (await this.fileExists(full)) {
+			if (await exists(full)) {
 				results.push(full);
 			}
 		}
 
 		return results;
+	}
+
+	/**
+	 * @description Finds the one pattern file for a name. Returns an error
+	 * message when the name is missing or matches more than one file.
+	 */
+	private async singlePatternFile(
+		name: string,
+	): Promise<{ path: string } | { error: string }> {
+		const matches = await this.findAllPatternFiles(name);
+
+		if (matches.length === 0) {
+			return { error: `Pattern '${name}' not found` };
+		}
+
+		if (matches.length > 1) {
+			return {
+				error: [
+					`Multiple pattern files found for '${name}':`,
+					...matches.map((m) => `  - ${basename(m)}`),
+					"",
+					"Clean up duplicates and try again.",
+				].join("\n"),
+			};
+		}
+
+		return { path: matches[0] };
 	}
 
 	private async listPatterns(): Promise<Result<InputMap, OutputMap>> {
@@ -106,32 +139,11 @@ export class PatternService extends BaseService {
 	private async getPatternInfo(
 		name: string,
 	): Promise<Result<InputMap, OutputMap>> {
-		const matches = await this.findAllPatternFiles(name);
-
-		if (matches.length === 0) {
-			return this.fail(`Pattern '${name}' not found`, new Map());
-		}
-
-		if (matches.length > 1) {
-			return this.fail(
-				[
-					`Multiple pattern files found for '${name}':`,
-					...matches.map((m) => `  - ${basename(m)}`),
-					"",
-					"Clean up duplicates and try again.",
-				].join("\n"),
-				new Map(),
-			);
-		}
-
-		const path = matches[0];
+		const found = await this.singlePatternFile(name);
+		if ("error" in found) return this.fail(found.error, new Map());
 
 		try {
-			const raw = await Deno.readTextFile(path);
-			const parsed = path.endsWith(".json")
-				? JSON.parse(raw)
-				: YAML.parse(raw);
-
+			const parsed = await readPatternFile(found.path);
 			return this.ok(new Map([["pattern", parsed]]));
 		} catch (err) {
 			return this.fail(
@@ -144,44 +156,109 @@ export class PatternService extends BaseService {
 	private async validatePattern(
 		name: string,
 	): Promise<Result<InputMap, OutputMap>> {
-		const matches = await this.findAllPatternFiles(name);
+		const found = await this.singlePatternFile(name);
+		if ("error" in found) return this.fail(found.error, new Map());
 
-		if (matches.length === 0) {
-			return this.fail(`Pattern '${name}' not found`, new Map());
+		// A duplicate pattern name is an error here. The loader only warns and
+		// keeps the first copy, because a run should not stop over it.
+		const result = await validatePatternFile(found.path);
+		if (!result.ok) {
+			return this.fail(
+				`Invalid pattern file:\n${result.error}`,
+				new Map(),
+			);
 		}
 
-		if (matches.length > 1) {
+		return this.ok(new Map([["message", "Pattern is valid"]]));
+	}
+
+	/**
+	 * @description Lints one pattern file name or a glob of files. Read-only:
+	 * it never edits a file.
+	 */
+	private async lintPatternFiles(
+		spec: string,
+	): Promise<Result<InputMap, OutputMap>> {
+		let files: string[];
+		try {
+			files = await resolvePatternFiles(this.patternsDir, spec);
+		} catch (err) {
+			return this.fail(
+				err instanceof Error ? err.message : String(err),
+				new Map(),
+			);
+		}
+
+		if (files.length === 0) {
+			return this.fail(
+				`No pattern file matches '${spec}' in ${this.patternsDir}`,
+				new Map(),
+			);
+		}
+
+		const entries: LintedPattern[] = [];
+		const invalid: string[] = [];
+
+		for (const file of files) {
+			const label = basename(file);
+			let data: unknown;
+			try {
+				data = await readPatternFile(file);
+			} catch (err) {
+				invalid.push(
+					`Failed to parse '${label}': ${
+						err instanceof Error ? err.message : String(err)
+					}`,
+				);
+				continue;
+			}
+
+			const parsed = parsePatternDocument(data, label);
+			if (!parsed.ok || !parsed.patterns) {
+				invalid.push(parsed.error ?? `${label}: invalid`);
+				continue;
+			}
+
+			parsed.patterns.forEach((pattern, i) => {
+				entries.push({ pattern, file: label, index: i + 1 });
+			});
+		}
+
+		if (invalid.length > 0) {
+			return this.fail(
+				`Invalid pattern file(s):\n${invalid.join("\n")}`,
+				new Map(),
+			);
+		}
+
+		const { errors, notes } = lintPatterns(entries);
+
+		if (errors.length > 0) {
 			return this.fail(
 				[
-					`Multiple pattern files found for '${name}':`,
-					...matches.map((m) => `  - ${basename(m)}`),
-					"",
-					"Clean up duplicates and try again.",
+					`Pattern lint found ${errors.length} error(s) in ${files.length} file(s):`,
+					...errors.map((e) => `  - ${e}`),
+					...(notes.length > 0
+						? [
+							`Notes (warnings only, ${notes.length}):`,
+							...notes.map((n) => `  - ${n}`),
+						]
+						: []),
 				].join("\n"),
 				new Map(),
 			);
 		}
 
-		const path = matches[0];
-
-		try {
-			const raw = await Deno.readTextFile(path);
-
-			if (path.endsWith(".json")) {
-				JSON.parse(raw);
-			} else {
-				YAML.parse(raw);
-			}
-
-			return this.ok(new Map([["message", "Pattern is valid"]]));
-		} catch (err) {
-			return this.fail(
-				`Invalid pattern: ${
-					err instanceof Error ? err.message : String(err)
-				}`,
-				new Map(),
-			);
-		}
+		const lines = [
+			`Pattern lint: no errors in ${files.length} file(s), ${entries.length} pattern(s).`,
+			...(notes.length > 0
+				? [
+					`Notes (warnings only, ${notes.length}):`,
+					...notes.map((n) => `  - ${n}`),
+				]
+				: ["No problems found."]),
+		];
+		return this.ok(new Map([["message", lines.join("\n")]]));
 	}
 
 	private async addPattern(

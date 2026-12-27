@@ -9,16 +9,16 @@ import { runPipeline } from "./runPipeline.ts";
 /**
  * @interface
  * @name Pipeline
- * @template I
  * @author John LaDuke
  * @version 0.0.0-dev
- * @description todo
+ * @description A fixed list of components that run in order on one blackboard.
+ * @template I
  */
 export interface Pipeline<I> {
 	/**
 	 * @property
 	 * @name components
-	 * @description todo
+	 * @description The ordered list of components that `run` executes.
 	 */
 	components: (PipelineComponent<I, I> & BaseComponent)[];
 	/**
@@ -26,7 +26,7 @@ export interface Pipeline<I> {
 	 * @method
 	 * @param {{ observeComponent(c: BaseComponent): void }} service
 	 * @access public
-	 * @description todo
+	 * @description Lets a service subscribe to every component's events.
 	 */
 	observeWith(service: { observeComponent(c: BaseComponent): void }): void;
 	/**
@@ -35,7 +35,7 @@ export interface Pipeline<I> {
 	 * @param {I} input
 	 * @returns {Promise<Result<I, I>>}
 	 * @access public
-	 * @description todo
+	 * @description Runs the components in order and stops at the first failure.
 	 */
 	run(input: I): Promise<Result<I, I>>;
 }

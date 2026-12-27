@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { GenerateNames } from "./GenerateNames.ts";
-import { NamedFile, ParsedData } from "../core/types.ts";
+import type { NamedFile, ParsedData } from "../core/types.ts";
+import type { Pattern } from "../core/patternEngine.ts";
 
 // --- Helpers -------------------------------------------------------------
 
@@ -10,8 +11,8 @@ import { NamedFile, ParsedData } from "../core/types.ts";
 function makeFilePair() {
 	return [{
 		jobId: "762-8118-1",
-		excelPath: "path/to/excel.xlsx",
-		pdfPath: "path/to/pdf.pdf",
+		excelName: "762-8118-1_FLPivot.xlsx",
+		pdfName: "J8118-1 UDS Level 2 Report Final Report.pdf",
 	}];
 }
 
@@ -22,6 +23,7 @@ function makeParsedData(overrides: Partial<ParsedData> = {}) {
 	return [{
 		job_id: "762-8118-1",
 		sample_date: "2024-01-01",
+		type_code: "X",
 		samples: [
 			{
 				site: "SITE-1",
@@ -43,20 +45,17 @@ function makeParsedData(overrides: Partial<ParsedData> = {}) {
 	}];
 }
 
-// Mock patterns so we don’t hit the filesystem
-const mockPatterns = [
+const mockPatterns: Pattern[] = [
 	{
 		name: "pH Pattern",
 		code: "P",
 		type_word: "Weekly",
-		triggers: [
-			{ parameter: "pH", sites: ["SITE-1"] },
-		],
+		require: [{ parameter: "pH", sites: ["SITE-1"] }],
 		date_format: "fixed",
 	},
 ];
 
-// Monkey‑patch loadPatterns
+// Monkey‑patch loadPatterns so tests do not hit the filesystem.
 // @ts-ignore – intentional override for testing
 GenerateNames.prototype.loadPatterns = async function () {
 	await Promise.resolve();
@@ -119,7 +118,6 @@ Deno.test("GenerateNames: succeeds with valid data + patterns", async () => {
 Deno.test("GenerateNames: falls back to Unknown when no pattern matches", async () => {
 	const component = new GenerateNames();
 
-	// Override mock to return no matching triggers
 	// @ts-ignore – intentional override for testing
 	GenerateNames.prototype.loadPatterns = async function () {
 		await Promise.resolve();
@@ -128,12 +126,10 @@ Deno.test("GenerateNames: falls back to Unknown when no pattern matches", async 
 				name: "Other Pattern",
 				code: "Z",
 				type_word: "Zeta",
-				triggers: [
-					{ parameter: "NotPH", sites: ["SITE-99"] },
-				],
+				require: [{ parameter: "NotPH", sites: ["SITE-99"] }],
 				date_format: "fixed",
 			},
-		];
+		] as Pattern[];
 	};
 
 	const input = new Map<string, unknown>([
@@ -155,53 +151,42 @@ Deno.test("GenerateNames: falls back to Unknown when no pattern matches", async 
 	assertEquals(named[0].reason.includes("Unknown"), true);
 });
 
-Deno.test("GenerateNames: weekend pattern only applies on Sat/Sun", async () => {
+Deno.test("GenerateNames: an ambiguous tie becomes Unknown (X)", async () => {
 	// @ts-ignore – intentional override for testing
 	GenerateNames.prototype.loadPatterns = async function () {
 		await Promise.resolve();
 		return [
 			{
-				name: "Daily",
-				code: "D",
-				type_word: "Daily",
-				triggers: [{ parameter: "pH", sites: ["SITE-1"] }],
-				weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri"],
-				date_format: "day_of_week",
+				name: "Alpha",
+				code: "A",
+				type_word: "Alpha",
+				require: [{ parameter: "pH", sites: ["SITE-1"] }],
+				date_format: "fixed",
 			},
 			{
-				name: "Weekend",
-				code: "S",
-				type_word: "Daily",
-				triggers: [{ parameter: "pH", sites: ["SITE-1"] }],
-				weekdays: ["Sat", "Sun"],
-				date_format: "day_of_week",
+				name: "Beta",
+				code: "B",
+				type_word: "Beta",
+				require: [{ parameter: "pH", sites: ["SITE-1"] }],
+				date_format: "fixed",
 			},
-		];
+		] as Pattern[];
 	};
 
-	const cases: Array<[string, string]> = [
-		["12/27/2025 09:25", "S"],
-		["12/28/2025 09:25", "S"],
-		["12/31/2025 09:25", "D"],
-		["01/01/2026 09:25", "D"],
-	];
+	const component = new GenerateNames();
+	const input = new Map<string, unknown>([
+		["parsedData", makeParsedData()],
+		["patternPaths", ["fake/path.yaml"]],
+		["filePairs", makeFilePair()],
+	]);
 
-	for (const [sampleDate, expected] of cases) {
-		const component = new GenerateNames();
-		const input = new Map<string, unknown>([
-			["parsedData", makeParsedData({ sample_date: sampleDate })],
-			["patternPaths", ["fake/path.yaml"]],
-			["filePairs", makeFilePair()],
-		]);
+	const result = await component.process(input);
+	assert(result.success);
 
-		const result = await component.process(input);
-		assert(result.success);
-
-		const named = result.value.get("namedFiles") as NamedFile[];
-		assertEquals(named[0].typeCode, expected);
-		assert(
-			named[0].newExcelName.includes(`(${expected})`),
-			`${sampleDate} -> ${named[0].newExcelName}`,
-		);
-	}
+	const named = result.value.get("namedFiles") as NamedFile[];
+	assertEquals(named[0].typeCode, "X");
+	assertEquals(named[0].typeWord, "Unknown");
+	assert(named[0].reason.includes("Ambiguous tie"));
+	assert(named[0].reason.includes("Alpha"));
+	assert(named[0].reason.includes("Beta"));
 });

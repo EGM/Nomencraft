@@ -1,5 +1,6 @@
 // src/components/ActuateFiles.ts
 import { basename, join } from "@std/path";
+import { exists } from "@std/fs";
 import { BaseComponent } from "../core/BaseComponent.ts";
 import type { PipelineComponent } from "../core/PipelineComponent.ts";
 import type {
@@ -12,11 +13,23 @@ import type {
 } from "../core/types.ts";
 import { FileService } from "../services/FileService.ts";
 
+/** One file to rename in the input folder for an Unknown (X) job. */
+type InPlaceRename = {
+	oldPath: string;
+	newPath: string;
+	label: string;
+};
+
 /**
  * @name ActuateFiles
  * @description
  * Final step of the pipeline. Reattaches full paths to NamedFile entries
  * and invokes FileService to perform real filesystem operations.
+ *
+ * Unknown (X) jobs (no match, or an ambiguous tie) are not copied or moved.
+ * In a real run they are renamed in place in the input folder, so a real run
+ * makes one naming decision for every job. If a rename fails, no X file is
+ * left half-renamed and the error names the file.
  *
  * This is the ONLY impure component in the pipeline.
  */
@@ -58,22 +71,31 @@ export class ActuateFiles extends BaseComponent
 				this.failed("Missing or invalid 'outputDir'");
 			}
 
-			// Unknown (X) rows are a debugging aid. They stay in the input
-			// directory, so a missing pattern never buries real reports in the
-			// output and never consumes an output name.
-			const skippedUnknown = namedFiles.filter((nf) =>
-				nf.typeCode === "X"
-			);
-			if (skippedUnknown.length > 0) {
-				for (const nf of skippedUnknown) {
-					this.emitDebug(
-						`SKIP Unknown (X) ${nf.newExcelName}${
-							nf.newPdfName ? ` + ${nf.newPdfName}` : ""
-						} stays in ${inputDir}`,
-					);
+			// Unknown (X) rows stay in the input directory: they are never copied
+			// or moved to the output folder. In a real run they are renamed in
+			// place, so the folder still shows which job they are.
+			const unknownEntries = namedFiles
+				.map((nf, i) => ({ nf, pair: filePairs[i] }))
+				.filter(({ nf }) => nf.typeCode === "X");
+			const unknownRenames: InPlaceRename[] = [];
+			for (const { nf, pair } of unknownEntries) {
+				unknownRenames.push({
+					oldPath: join(inputDir, pair.excelName),
+					newPath: join(inputDir, nf.newExcelName),
+					label: "Excel",
+				});
+				if (pair.pdfName && nf.newPdfName) {
+					unknownRenames.push({
+						oldPath: join(inputDir, pair.pdfName),
+						newPath: join(inputDir, nf.newPdfName),
+						label: "PDF",
+					});
 				}
+			}
+
+			if (unknownEntries.length > 0) {
 				this.emitWarning(
-					`${skippedUnknown.length} Unknown (X) file pair(s) stay in the input directory: not copied or moved`,
+					`${unknownEntries.length} Unknown (X) file pair(s) stay in the input directory: not copied or moved, renamed in place only in a real run`,
 				);
 			}
 
@@ -108,26 +130,36 @@ export class ActuateFiles extends BaseComponent
 			// would silently overwrite an earlier file.
 			const claimed = new Map<string, string>();
 			const collisions: string[] = [];
-			for (const f of files) {
-				const ops: Array<[string, string]> = [[
-					f.excelSource,
-					f.excelDest,
-				]];
-				if (f.pdfSource && f.pdfDest) {
-					ops.push([f.pdfSource, f.pdfDest]);
+			const claim = (src: string, dest: string) => {
+				const key = dest.toLowerCase();
+				const previous = claimed.get(key);
+				if (previous) {
+					collisions.push(
+						`${basename(dest)} <- ${basename(previous)} and ${
+							basename(src)
+						}`,
+					);
+				} else {
+					claimed.set(key, src);
 				}
-				for (const [src, dest] of ops) {
-					const key = dest.toLowerCase();
-					const previous = claimed.get(key);
-					if (previous) {
-						collisions.push(
-							`${basename(dest)} <- ${basename(previous)} and ${
-								basename(src)
-							}`,
-						);
-					} else {
-						claimed.set(key, src);
-					}
+			};
+			for (const f of files) {
+				claim(f.excelSource, f.excelDest);
+				if (f.pdfSource && f.pdfDest) claim(f.pdfSource, f.pdfDest);
+			}
+			for (const rename of unknownRenames) {
+				claim(rename.oldPath, rename.newPath);
+				// A real in-place rename must not overwrite another file.
+				if (
+					rename.newPath.toLowerCase() !==
+						rename.oldPath.toLowerCase() &&
+					await exists(rename.newPath)
+				) {
+					collisions.push(
+						`${
+							basename(rename.newPath)
+						} already exists in the input folder`,
+					);
 				}
 			}
 			if (collisions.length > 0) {
@@ -141,30 +173,47 @@ export class ActuateFiles extends BaseComponent
 			// Dry-run mode: do not touch filesystem
 			if (this.mode === "dry-run") {
 				for (const f of files) {
-					this.emitDebug(
+					this.emitInfo(
 						`DRY-RUN ${basename(f.excelSource)} -> ${
 							basename(f.excelDest)
 						}`,
 					);
 					if (f.pdfSource && f.pdfDest) {
-						this.emitDebug(
+						this.emitInfo(
 							`DRY-RUN ${basename(f.pdfSource)} -> ${
 								basename(f.pdfDest)
 							}`,
 						);
 					}
 				}
-				this.emitDebug(
-					`Dry-run mode: ${filesWithPaths.length} file operations simulated, ${skippedUnknown.length} skipped as Unknown (X)`,
+				for (const entry of unknownRenames) {
+					this.emitInfo(
+						`DRY-RUN (in place) ${basename(entry.oldPath)} -> ${
+							basename(entry.newPath)
+						}`,
+					);
+				}
+				this.emitInfo(
+					`Dry-run mode: ${filesWithPaths.length} file operations simulated, ${unknownEntries.length} Unknown (X) pair(s) left in place`,
 				);
 				input.set("actuationPreview", filesWithPaths);
 				this.finished();
 				return { success: true, value: input };
 			}
 
-			// Nothing to move: leave the undo file from the last real run alone.
+			// Real mode: rename Unknown (X) files in place first. A failure rolls
+			// back and leaves the files untouched.
+			await this.renameUnknownInPlace(
+				unknownRenames.filter((r) =>
+					r.oldPath.toLowerCase() !== r.newPath.toLowerCase()
+				),
+			);
+
+			// Nothing to copy or move: leave the undo file from the last real run alone.
 			if (filesWithPaths.length === 0) {
-				this.emitDebug("No files to actuate; filesystem untouched");
+				this.emitDebug(
+					"No files to copy or move; output folder untouched",
+				);
 				this.finished();
 				return { success: true, value: input };
 			}
@@ -203,6 +252,42 @@ export class ActuateFiles extends BaseComponent
 				error: err instanceof Error ? err.message : String(err),
 			});
 			return { success: false, input, error: String(err) };
+		}
+	}
+
+	/**
+	 * @description Renames Unknown (X) files in place. On error, every finished
+	 * rename is reversed and the error says that no files were changed.
+	 */
+	private async renameUnknownInPlace(
+		renames: InPlaceRename[],
+	): Promise<void> {
+		const done: InPlaceRename[] = [];
+		for (const rename of renames) {
+			try {
+				await Deno.rename(rename.oldPath, rename.newPath);
+				done.push(rename);
+				this.emitInfo(
+					`RENAMED (Unknown X in place) ${
+						basename(rename.oldPath)
+					} -> ${basename(rename.newPath)}`,
+				);
+			} catch (err) {
+				for (const undo of done.reverse()) {
+					try {
+						await Deno.rename(undo.newPath, undo.oldPath);
+					} catch {
+						// Best effort rollback; the message below names the failure.
+					}
+				}
+				const message =
+					`Could not rename Unknown (X) ${rename.label} file in place: ${
+						basename(rename.oldPath)
+					} -> ${basename(rename.newPath)}: ${
+						err instanceof Error ? err.message : String(err)
+					}`;
+				this.failed(message);
+			}
 		}
 	}
 }

@@ -1,3 +1,4 @@
+// src/services/ControllerService.ts
 import { basename } from "@std/path";
 import { GenerateNames } from "../components/GenerateNames.ts";
 import { GenerateUndoFile } from "../components/GenerateUndoFile.ts";
@@ -17,6 +18,7 @@ import { resolvePatternFiles } from "../utils/resolvePatterns.ts";
 import { ShowData } from "../components/ShowData.ts";
 import { ActuateFiles } from "../components/ActuateFiles.ts";
 import { Preflight } from "../components/Preflight.ts";
+import { expandPathAlias, readConfigFile } from "../utils/configFile.ts";
 
 /**
  * @name ControllerService
@@ -64,6 +66,11 @@ export class ControllerService extends BaseService {
 			this.log("debug", JSON.stringify(detail));
 		});
 
+		component.addEventListener("info", (e: Event) => {
+			const detail = (e as CustomEvent).detail;
+			this.log("info", JSON.stringify(detail));
+		});
+
 		component.addEventListener("warning", (e: Event) => {
 			const detail = (e as CustomEvent).detail;
 			this.log("warn", JSON.stringify(detail));
@@ -91,7 +98,22 @@ export class ControllerService extends BaseService {
 		board.set("inputDir", this.path); //changed from "dirPath", to input
 		board.set("mode", this.options.mode);
 
-		const outputDir = this.options.outputDir ?? this.path;
+		let outputDir = this.options.outputDir ?? this.path;
+
+		// `-o @name` expands to a folder stored with `nomencraft config set`.
+		if (outputDir.startsWith("@")) {
+			try {
+				const values = await readConfigFile(configDir.configFile);
+				outputDir = expandPathAlias(outputDir, values);
+			} catch (err) {
+				const message = err instanceof Error
+					? err.message
+					: String(err);
+				this.log("error", message);
+				return this.fail(message, board);
+			}
+		}
+
 		board.set("outputDir", outputDir);
 
 		if (!this.options.pattern) {
