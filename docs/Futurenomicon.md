@@ -726,9 +726,14 @@ string-only variables, and silent failure on missing variables.
 
 ---
 
-## 🜁 Chapter: The Pattern DSL (Why Tags Should Be Optional)
+## 🜁 Chapter: The Pattern DSL (Require, Any, Forbid)
 
-*Opened November 29, 2026. Status: boxed, labelled, and left near the door.*
+*Opened November 29, 2026. Revised December 27, 2026: the v2 draft now matches the settled match rule in `PatternMatching.md`.*
+
+> Stale wording in earlier notes: `optional`, an explicit order key, and
+> `weekday` as a match test. The settled draft uses `require`, `any`,
+> `forbid`, a site wildcard and a score. List order is cosmetic. There is no
+> `exact` or `+` modifier. v1 is retired: v2 is the only format.
 
 ### Where we are
 
@@ -741,15 +746,15 @@ wants to express.
 ### Where the current shape hurts
 
 1. **Order is the only precedence.** `findMatchedPattern` walks the list and stops at
-   the first hit. That is why `Weekend` has to sit above `Daily`, where it is easy to
-   bump out of place and silently hand every weekend job to the weekday pattern.
+   the first hit. That is why `Daily` has to sit above `Weekend`, where it is easy to
+   bump out of place and silently hand every daily job to the weekend pattern.
    Nothing in the file says "I am the specific one"; the reader has to infer it from
    taste.
 
-2. **Everything is mandatory.** A trigger is `parameter` + `sites`, both required, both
-   significant. There is no way to say "recognise this report by its solids test, and
-   *if* a pH reading happens to be there, use that too". Either a value decides the
-   match or it does not exist.
+2. **Triggers are only presence tests, joined with OR.** A trigger is `parameter` +
+   `sites`, both required. There is no way to say "all of these", "one of these" or
+   "none of these", and an extra test never raises the score. The match sees only
+   "some trigger is present", not which report fits best.
 
 3. **No negation.** You cannot say "weekly, except when nitrate is present". The only
    workaround is to put a narrower pattern first and rely on ordering, which brings us
@@ -763,65 +768,139 @@ wants to express.
    `GenerateNames`. Adding WWTP2 means editing TypeScript, even though the Futurenomicon
    has been promising `{{@location}}` templates for a while now.
 
-6. **The lab's calendar is not data.** `Daily` and `Weekend` are named for the pickup
-   schedule, not for the sample: weekends are simply when nobody collects, and the
-   weekday filter is a stand-in for that. It is wrong the three to five times a year
-   the lab closes for a holiday and pulls a "weekend" set on, say, a Wednesday. No
-   pattern file can say "closed on these dates", so those jobs are corrected by hand.
+6. **The lab's calendar leaks into matching.** `Daily` and `Weekend` are labels for
+   the days each chain is most likely to arrive; a holiday can move a chain. The old
+   `weekdays` filter came from the old `Mon` ... `SatSun` pickup chains, where Thursday
+   held Daily and Weekly together and `SatSun` held two dates. The new frequency
+   scheme makes each chain one atomic job. v2 matches by content and drops `weekday`
+   as a match gate. See `PatternMatching.md` section 0.
 
 ### Direction: `version: 2`
 
-Keep v1 working exactly as it does (the loader sniffs `Array.isArray`), and let a new
-file opt in with a version envelope:
+v1 is retired. After the plan is done and the file tree is clean, v2 is the only
+format. Do not build a dual loader or a two-format schema. The new file uses an
+envelope:
 
 ```yaml
 version: 2
 
-sections:                       # named, reusable tag groups
-  ditches:   { site: [Ditch #3, Ditch #4, Ditch #5] }
-  mwc:       { site: [MWC-3, MWC-5, MWC-7, MWC-9, MWC-14, MWC-15, MWC-16] }
-  weekend:   { weekday: [Sat, Sun] }
-  solids:    { parameter: [Total Suspended Solids, Total Volatile Suspended Solids] }
-
-rules:
+patterns:                       # the envelope holds patterns, not hard rules
   - name: Weekend
     code: S
-    require:                    # must hold, or the rule does not apply
-      - weekday: [Sat, Sun]
+    type_word: Daily
+    require:                    # every item must be present
       - parameter: Total Suspended Solids
-      - site: EFA-2
+        sites: [EFA-2]
+    date_format: day_of_week
+
+  - name: Daily
+    code: D
+    type_word: Daily
+    require:
+      - parameter: Total Suspended Solids
+        sites: [EFA-2]
+      - parameter: Carbonaceous Biochemical Oxygen Demand
+        sites: [EFA-2]
+      - parameter: Coliform, Fecal
+        sites: [EFA-2]
+    date_format: day_of_week
+
+  - name: Weekly
+    code: W
+    type_word: Weekly
+    any:                        # at least one item must be present
+      - parameter: Total Suspended Solids
+        sites: [INF-1, EFA-1]
+      - parameter: Carbonaceous Biochemical Oxygen Demand
+        sites: [INF-1]
+    date_format: fixed
+
+  - name: Annual
+    code: A
+    type_word: Annual DW
+    require:
+      - parameter: "*"          # any parameter at this site
+        sites: [RWS-A]
+    date_format: fixed
 
   - name: ScrewpressSolids
     code: PS
     type_word: Screwpress % Solids
     require:
       - parameter: Total Solids
-      - site: Screwpress
-    optional:                   # may be present; absence is not a failure
-      - section: ditches
+        sites: [Screwpress]
     forbid:                     # presence disqualifies the rule
       - parameter: Nitrate as N
-    name:
-      excel: "{{date}} ({{code}}) {{report}} {{lab}} {{plant}}.xlsx"
-      pdf:   "{{date}} Lab {{lab}} {{date:weekday}} J{{job}}.pdf"
+        sites: [Screwpress]
+    date_format: fixed
 ```
 
-`require` / `optional` / `forbid` is the important part: today every tag is
-implicitly required and nothing may be negated. Splitting a rule's tags into three
-buckets means a pattern can *describe* its report instead of merely testing for it,
-and a coverage report can honestly say "matched on required tags only".
+The top-level key is `patterns:`, not `rules:`. A pattern describes a
+likely shape ("it looks like this"), not an exact, unchangeable rule.
+
+`require`, `any` and `forbid` are the match keys. `optional` is dropped: it
+would not change a fit, so it is only a key to learn.
+
+- `require`: every listed item must be present.
+- `any`: at least one listed item must be present, if the key is used.
+- `forbid`: no listed item may be present.
+- An item always has `parameter` and `sites`. The wildcard is
+  `parameter: "*"`, meaning any parameter at those sites.
+
+The earlier `sections` helper is left out of this draft. It can return later
+as sugar only if it expands to items. The match engine sees only
+`{parameter, sites}` items.
+
+### Score and extras
+
+A rule fits when all `require` items are in the job, at least one `any` item
+is in the job (if `any` is given), and no `forbid` item is in the job. Each
+fitting rule gets a score: the number of declared `require` and `any` items
+present in the job. One item counts once, even if the job has several samples
+at that site. The highest score wins. A tie is classed as type `(X)` and is
+not moved; order does not break it.
+
+`require` sets a minimum, not an exact list. Extra measurements that no item
+names are ignored: they do not stop the rule from fitting and do not add to
+the score. So `Daily` beats `Weekend` on a job with TSS, CBOD and Fecal
+(score 3 against 1), even when a fourth test is present. To reject a known
+extra item, use `forbid`.
+
+There is no `exact` or `+` modifier. A rule that must reject a known test
+uses `forbid`. A full-panel exact check is a different idea with an unclear
+scope (whole job, one sample, or one site). Keep it out until a real need and
+a tight definition exist.
+
+### Site wildcard
+
+`parameter: "*"` means any parameter at the item's sites. Write it in quotes;
+an unquoted `*` is a YAML alias. Only the full value is a wildcard. The item
+keeps the normal shape and works in `require`, `any` and `forbid`. It scores 1
+when the job has any measurement at those sites, not 1 per analyte. It tests
+only the site: a `require` wildcard still allows other sites in the job. The
+`Annual` rule above uses it for a chain with more than 100 analytes at
+`RWS-A`, a site that belongs only to `Annual`. If two rules share a site, use
+named anchor tests instead so the score shows which rule explains more. To
+reject a site, use `forbid` with `parameter: "*"`.
+
+Lists are unordered. A rule does not need `after`, `priority` or a special
+position in the file. Earlier wording that kept order meaningful, or that
+implied an exact match, is stale. The settled rule is score, with ties classed
+as `(X)`.
 
 ### Design rules (non-negotiable, or it becomes a scripting language)
 
-- **Declarative only.** No expressions, loops or user functions. Predicates are drawn
-  from a closed vocabulary: `parameter`, `site`, `weekday`, `date`, `lab`, `section`.
+- **Declarative only.** No expressions, loops or user functions. Match items use
+  only `parameter` and `sites`; the one wildcard is `parameter: "*"`. Do not bring
+  `weekday` back into matching. Date stays in naming and quarter logic.
 - **Unknown keys are errors**, in the schema *and* at load time. Half the value of a
   DSL is refusing to guess what you meant.
-- **Order stays meaningful, but is stated.** Either keep first-match-wins and add an
-  explicit `after:`/`priority:` hint, or make ordering purely cosmetic and require
-  rules to be disjoint. Do not have both.
-- **Reachability is checkable.** A rule that no sample can ever select (because an
-  earlier rule swallowed its triggers) should be reported, not discovered in April.
+- **Order is cosmetic.** Rules are scored by the declared items they hold; the
+  highest score wins and a tie becomes `(X)`. There is no `after:` or `priority:` key.
+  v1 and its first-match-wins engine are retired.
+- **Winning is checkable.** A rule that can never win (because another rule always
+  scores higher, or its `forbid` conflicts with a `require`) should be reported, not
+  discovered in April.
 - **No silent fallbacks.** If a rule matches and a required template variable is
   missing, fail loudly. `Unknown (X)` rows are a debugging aid, not a feature.
 
@@ -831,22 +910,38 @@ and a coverage report can honestly say "matched on required tags only".
    (`src/core/patternEngine.ts`): `appliesOn`, `weekday`, `findMatchedPattern`,
    `generateNames`. CLI, tests and any future server must share one implementation, or
    the schema will document a language the engine does not speak.
-2. Give the schema a `oneOf` on the `version` envelope (v1 array vs v2 document) so
-   both stay valid in the editor while v2 is being built.
-3. Add `nomencraft pattern lint` next to `validate`: report shadowed rules, unmatchable
-   rules, duplicate `name`s across files, and trigger combinations no example file uses.
+2. Replace the schema with the v2 document shape. Do not keep a `oneOf` for a v1
+   array: v1 is retired.
+3. Add `nomencraft pattern lint` next to `validate`: report duplicate `name`s across
+   files, rules that can never win, rules that always tie another rule, wildcard
+   items on shared sites, and item combinations no example file uses.
 
 ### Open questions for Future‑Me
 
-- Does `weekday` collapse into a general `date:` predicate (`date: { weekday: [...], month: [...], range: ... }`),
-  or stay its own thing because quarter boundaries are already awkward?
+- **Resolved:** `weekday` is not a v2 match predicate. Date stays for naming and
+  quarter logic, not for picking the pattern.
+- **Resolved:** `optional` is dropped. Extras are allowed under `require` and
+  ignored in the score. `any` covers alternatives.
+- **Resolved:** no `exact` or `+` modifier. Use `forbid` for a known exclusion.
+- **Resolved:** matrix is not a match key. The same parameter and site will
+  always be in the same matrix. Normalize all matching text: ignore case,
+  trim leading/trailing spaces, collapse repeated spaces (`EFA-2` =
+  `efa-2`).
+- **Resolved:** one workbook is one job. Sheets share the same job number,
+  and the job date is the earliest sample date across the sheets.
+- **Resolved:** a failed non-empty sheet, or an ambiguous tie, becomes type
+  `(X)` and is not dropped. In a real run (`--copy` or `--move`), rename it
+  in place in the input folder and do not copy or move it. If the rename
+  fails, report the error and leave the files untouched.
+- **Resolved:** v1 is retired. v2 is the only pattern format after the plan
+  and the clean file tree.
+- **Resolved for matching:** a closure calendar is not needed to pick a pattern,
+  because weekday is not a match gate. It could still help naming if a holiday
+  changes the output name.
 - Do `code` and `type_word` survive templating, or does `name:` absorb them entirely?
 - Should sections be file-local, or shared through the `%APPDATA%\Nomencraft` config?
-- Should a pattern be able to declare the lab's closure calendar (`closed: [2026-12-25]`)
-  so holiday jobs fall into the Weekend bucket by rule instead of by hand?
-- Is `optional` ever *useful* outside of reporting, or is it decoration? (Be honest.)
 - Does the per-facility split happen via `lab`/`plant` variables, or via separate
-  pattern files selected by prefix (`-p wwtp2_*`)?
+  pattern files selected by prefix (`-p wwtp2_*`) ?
 
 No rush. A bad DSL is worse than YAML with six keys.
 
