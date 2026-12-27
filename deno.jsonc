@@ -81,11 +81,6 @@
       },
       "read": true,
       "write": true
-    },
-    "docsmd": {
-      "read": true,
-      "write": true,
-      "run": true
     }
   },
   "tasks": {
@@ -115,7 +110,6 @@
     },
     "docs:lint": "deno doc --lint src/ ",
     "docs:html": "deno doc --html --output=docs-html src/ ",
-    "docs:md": "deno run -P=docsmd src/_meta/gen_docs.ts src/ docs-md",
     // ------------------------------------------------------------
     // Installation tasks
     // ------------------------------------------------------------

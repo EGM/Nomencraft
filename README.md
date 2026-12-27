@@ -160,7 +160,7 @@ Values live in `Nomencraft/config.yaml`. An unknown `@name` fails with a message
 Early development. Foundations first, fancy stuff later.  
 (But yes, the badges are already here. Priorities. 😉)
 
-API docs: run `deno task docs:md`. It writes `docs-md/API.md`. The generator lives in `src/_meta` and imports nothing from the tool outside that folder.
+API docs: made by the separate [Lanternarius](https://github.com/EGM/lanternarius) project.
 
 ## License  
 
